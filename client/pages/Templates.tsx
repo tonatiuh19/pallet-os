@@ -5,6 +5,7 @@ import * as Yup from "yup";
 import { DataGrid } from "@/components/pallet-os/DataGrid";
 import ErrorNote from "@/components/pallet-os/ErrorNote";
 import RecordSurface from "@/components/pallet-os/RecordSurface";
+import StatusPill from "@/components/pallet-os/StatusPill";
 import { amberButton, fieldClass, primaryButton } from "@/components/pallet-os/forms";
 import { useListControls } from "@/components/pallet-os/useListControls";
 import { fillTemplate } from "@/lib/templateVars";
@@ -105,7 +106,7 @@ export default function Templates() {
           { key: "title", label: t("templates.name"), sortable: true, render: (row) => row.title },
           { key: "category", label: t("templates.category"), sortable: true, render: (row) => t(`templates.cat.${row.category}`) },
           { key: "used", label: t("templates.used"), sortable: true, render: (row) => row.useCount },
-          { key: "active", label: t("templates.active"), render: (row) => (row.active ? t("templates.yes") : t("templates.no")) },
+          { key: "active", label: t("templates.active"), render: (row) => <StatusPill key={String(row.active)} status={row.active ? "active" : "paused"} label={t(row.active ? "templates.yes" : "templates.no")} /> },
         ]}
         mobileCard={(row) => (
           <article className="rounded-3xl border border-border bg-card p-5">

@@ -1,4 +1,5 @@
 import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
+import { latestOnly } from "@/store/latestOnly";
 import { api, readApiError, type ApiFailure } from "@/lib/api";
 
 export type StockProduct = {
@@ -176,6 +177,7 @@ type OpsState = {
   threadsPage: PageInfo;
   listing: boolean;
   seen: Record<string, boolean>;
+  latest?: Record<string, string>;
   messages: ThreadMessage[];
   settings: { tenant: TenantSettings; team: { id: string; email: string; firstName: string; lastName: string; role: string }[] } | null;
   catalog: { tenantName: string; products: ShopProduct[]; paymentMethods: string[] } | null;
@@ -527,7 +529,6 @@ function rememberFailure(state: OpsState, payload: unknown) {
   const failure = payload as ApiFailure | undefined;
   state.error = failure?.error || "errors.server";
   state.detail = failure?.detail || null;
-  state.saving = false;
 }
 
 const opsSlice = createSlice({
@@ -662,9 +663,10 @@ const opsSlice = createSlice({
         (state, action) => {
           const key = seenKey(action);
           if (key) state.seen[key] = true;
-          state.saving = false;
           state.listing = false;
+          // A background refresh must not re-enable a Save button that is still waiting.
           if (!key) {
+            state.saving = false;
             state.error = null;
             state.detail = null;
           }
@@ -675,6 +677,7 @@ const opsSlice = createSlice({
         (state, action: { type: string; meta?: { arg?: unknown }; payload?: ApiFailure }) => {
           const key = seenKey(action);
           if (key) state.seen[key] = true;
+          else state.saving = false;
           state.listing = false;
           rememberFailure(state, action.payload);
         },
@@ -683,4 +686,4 @@ const opsSlice = createSlice({
 });
 
 export const { clearOpsError } = opsSlice.actions;
-export default opsSlice.reducer;
+export default latestOnly(opsSlice.reducer, seenKey);

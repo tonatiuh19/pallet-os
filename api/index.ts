@@ -8,6 +8,7 @@ import express, { type NextFunction, type Request, type Response } from "express
 import mysql, { type Pool, type PoolConnection, type ResultSetHeader, type RowDataPacket } from "mysql2/promise";
 import { Resend } from "resend";
 import jwt from "jsonwebtoken";
+import { AsyncLocalStorage } from "async_hooks";
 import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from "crypto";
 import { put as putBlob } from "@vercel/blob";
 import rateLimit from "express-rate-limit";
@@ -23,6 +24,25 @@ const SESSION_COOKIE = "pallet_session";
 const SESSION_DAYS = 30;
 const SESSION_MS = SESSION_DAYS * 24 * 60 * 60 * 1000;
 const SESSION_RENEW_WITHIN_MS = 15 * 24 * 60 * 60 * 1000;
+const DEMO_MS = 24 * 60 * 60 * 1000;
+const DEMO_MAX_ACTIVE = 150;
+const DEMO_MAX_PER_IP = 8;
+const DEMO_MAX_STEPS = 600;
+
+/**
+ * Per-request flag. Once a request touches a demo tenant, nothing may leave the building:
+ * email, SMS, calls and blob uploads all check inDemo() at their single exit point.
+ */
+const requestScope = new AsyncLocalStorage<{ demo: boolean }>();
+
+function inDemo() {
+  return requestScope.getStore()?.demo === true;
+}
+
+function noteTenant(tenant: RowDataPacket | null) {
+  const scope = requestScope.getStore();
+  if (scope && tenant?.demo_expires_at) scope.demo = true;
+}
 
 class HttpError extends Error {
   status: number;
@@ -228,7 +248,9 @@ function codeBlock(code: string) {
 async function sendEmail(opts: { to: string; subject: string; html: string; attachments?: EmailAttachment[] }) {
   const to = opts.to.trim();
   if (!to) return { ok: false as const };
-  if (!shouldDeliverEmail() || !resend) {
+  // A demo desk never sends mail. Outside tests the body is dropped instead of kept in memory.
+  if (inDemo() && !notifySandbox()) return { ok: true as const, dryRun: true };
+  if (inDemo() || !shouldDeliverEmail() || !resend) {
     emailDryRuns.push({
       to,
       subject: opts.subject,
@@ -330,6 +352,7 @@ type Actor = {
   role: "owner" | "admin" | "warehouse" | "sales";
   tenantName: string;
   tenantSlug: string;
+  demoExpiresAt: string | null;
 };
 
 function readToken(req: Request) {
@@ -380,6 +403,7 @@ function utcDate(value: unknown) {
 }
 
 function actorFromRow(user: RowDataPacket, membership: RowDataPacket): Actor {
+  noteTenant(membership);
   return {
     userId: String(user.id),
     email: String(user.email),
@@ -393,16 +417,18 @@ function actorFromRow(user: RowDataPacket, membership: RowDataPacket): Actor {
     role: membership.role,
     tenantName: String(membership.name),
     tenantSlug: String(membership.slug),
+    demoExpiresAt: membership.demo_expires_at ? utcDate(membership.demo_expires_at).toISOString() : null,
   };
 }
 
 async function membershipFor(userId: string, tenantId: string) {
   return one(
     pool,
-    `SELECT m.role, m.status, t.id AS tenant_id, t.name, t.slug
+    `SELECT m.role, m.status, t.id AS tenant_id, t.name, t.slug, t.demo_expires_at
        FROM tenant_memberships m
        JOIN tenants t ON t.id = m.tenant_id
-      WHERE m.user_id = ? AND m.tenant_id = ? AND m.status = 'active'`,
+      WHERE m.user_id = ? AND m.tenant_id = ? AND m.status = 'active'
+        AND (t.demo_expires_at IS NULL OR t.demo_expires_at > UTC_TIMESTAMP())`,
     [userId, tenantId],
   );
 }
@@ -509,6 +535,7 @@ function publicUser(actor: Actor) {
     tenantId: actor.tenantId,
     tenantName: actor.tenantName,
     tenantSlug: actor.tenantSlug,
+    demo: actor.demoExpiresAt ? { expiresAt: actor.demoExpiresAt } : null,
   };
 }
 
@@ -557,6 +584,7 @@ function decodeProfileImage(value: unknown) {
 }
 
 async function storePublicBlob(filename: string, body: Buffer, mime: string) {
+  if (inDemo()) throw new HttpError(403, "demo.unavailable");
   const token = String(process.env.BLOB_READ_WRITE_TOKEN || "").trim();
   if (!token) throw new HttpError(503, "errors.storageNotConfigured");
   const blob = await putBlob(filename, body, { access: "public", token, contentType: mime, addRandomSuffix: true });
@@ -591,6 +619,7 @@ function phoneKey(value: unknown) {
 }
 
 function smsLineReady() {
+  if (inDemo()) return false;
   if (process.env.VITEST === "true") return false;
   return Boolean(process.env.TWILIO_ACCOUNT_SID?.trim() && process.env.TWILIO_AUTH_TOKEN?.trim() && process.env.TWILIO_FROM_NUMBER?.trim());
 }
@@ -626,6 +655,7 @@ function voiceAccessToken(identity: string) {
 }
 
 async function deliverSms(to: string, body: string, mediaUrl?: string | null) {
+  if (inDemo()) return "local" as const;
   if (!smsLineReady()) return "unsent" as const;
   const sid = process.env.TWILIO_ACCOUNT_SID!.trim();
   const token = process.env.TWILIO_AUTH_TOKEN!.trim();
@@ -740,11 +770,9 @@ function mapProduct(row: RowDataPacket, cases: number) {
 
 async function inventoryFor(conn: Sql, tenantId: string) {
   const products = await q(conn, `SELECT * FROM products WHERE tenant_id = ? AND active = 1 ORDER BY sku`, [tenantId]);
-  const items = [];
-  for (const product of products) {
-    items.push(mapProduct(product, await casesOnHand(conn, tenantId, String(product.sku))));
-  }
-  return items;
+  const ledger = await q(conn, `SELECT sku, SUM(cases_delta) AS cases FROM inventory_movements WHERE tenant_id = ? GROUP BY sku`, [tenantId]);
+  const cases = new Map(ledger.map((row) => [String(row.sku).toLowerCase(), Number(row.cases || 0)]));
+  return products.map((product) => mapProduct(product, cases.get(String(product.sku).toLowerCase()) || 0));
 }
 
 type AlertEvent = { kind: "reorder" | "delist"; sku: string; cases: number; pallets: number };
@@ -794,6 +822,7 @@ async function refreshSku(conn: Sql, tenantId: string, sku: string): Promise<Ale
 async function sendAlertEmails(tenantId: string, events: AlertEvent[]) {
   if (!events.length) return;
   const tenant = await one(pool, `SELECT * FROM tenants WHERE id = ?`, [tenantId]);
+  noteTenant(tenant);
   if (!tenant?.ops_notify_email) return;
   for (const event of events) {
     const title = event.kind === "delist" ? `${event.sku} is off the website` : `${event.sku} is below a full run`;
@@ -1330,6 +1359,7 @@ async function sendOrderEmails(tenantId: string, orderId: number, kind: "paid" |
   const order = await orderDetail(pool, tenantId, orderId);
   const tenant = await one(pool, `SELECT * FROM tenants WHERE id = ?`, [tenantId]);
   if (!order || !tenant) return;
+  noteTenant(tenant);
   const table = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;">${lineSummary(order.lines)}</table>`;
   if (kind === "reserved" && order.customerEmail) {
     const subject = `Pallet hold ${order.publicRef}`;
@@ -1457,6 +1487,17 @@ function mapCustomer(row: RowDataPacket) {
   };
 }
 
+async function publicTenant(slug: string) {
+  const tenant = await one(
+    pool,
+    `SELECT * FROM tenants WHERE slug = ? AND (demo_expires_at IS NULL OR demo_expires_at > UTC_TIMESTAMP())`,
+    [slug],
+  );
+  if (!tenant) throw new HttpError(404, "records.notFound");
+  noteTenant(tenant);
+  return tenant;
+}
+
 function mapTenant(row: RowDataPacket) {
   return {
     id: String(row.id),
@@ -1479,6 +1520,536 @@ function mapTenant(row: RowDataPacket) {
   };
 }
 
+/* ---------- Demo desks ----------------------------------------------------
+ * Each visitor gets a private tenant with fictional records, so nothing a lead
+ * types is seen by another lead. Rows expire after DEMO_MS and are purged when
+ * the next demo opens. Phones use the reserved 555-01xx range and addresses
+ * use the reserved .example domain.
+ */
+
+type DemoLang = "en" | "es";
+
+const DEMO_PRODUCTS = [
+  { sku: "SV-HIB16", en: "Hibiscus tea", es: "Té de jamaica", size: "16 fl oz (473 mL)", bottles: 12, perPallet: 100, price: 1800, reorder: 500, target: 1240 },
+  { sku: "SV-LEM16", en: "Lemon black tea", es: "Té negro con limón", size: "16 fl oz (473 mL)", bottles: 12, perPallet: 100, price: 1750, reorder: 500, target: 935 },
+  { sku: "SV-GIN12", en: "Ginger ale", es: "Ginger ale", size: "12 fl oz (355 mL)", bottles: 24, perPallet: 96, price: 1560, reorder: 480, target: 1104 },
+  { sku: "SV-WTR1L", en: "Spring water", es: "Agua de manantial", size: "33.8 fl oz (1 L)", bottles: 12, perPallet: 80, price: 960, reorder: 400, target: 1512 },
+  { sku: "SV-HOR64", en: "Horchata", es: "Horchata", size: "64 fl oz (1.89 L)", bottles: 6, perPallet: 75, price: 2100, reorder: 450, target: 265 },
+  { sku: "SV-TAM16", en: "Tamarind", es: "Tamarindo", size: "16 fl oz (473 mL)", bottles: 12, perPallet: 100, price: 1850, reorder: 300, target: 42 },
+];
+
+const DEMO_ACCOUNTS: [string, string, string, string, string, string][] = [
+  ["Rosa Delgado", "Mercado Del Valle", "418 Orchard Rd", "Fresno", "CA", "93721"],
+  ["Tom Whitaker", "Harbor Lane Grocers", "77 Harbor Ln", "Long Beach", "CA", "90802"],
+  ["Priya Raman", "Greenleaf Pantry", "1290 Alder St", "Sacramento", "CA", "95814"],
+  ["Luis Ortega", "Taqueria Los Pinos Group", "305 Pine Ave", "Bakersfield", "CA", "93301"],
+  ["Hannah Cole", "Copper State Foods", "2210 Mesa Dr", "Phoenix", "AZ", "85004"],
+  ["Marcus Bell", "Silver Basin Markets", "640 Basin Blvd", "Reno", "NV", "89501"],
+  ["Elena Fuentes", "Fuentes Catering", "58 Mission St", "San Diego", "CA", "92101"],
+  ["Owen Park", "Parkside Corner Stores", "910 Elm St", "Pasadena", "CA", "91101"],
+  ["Dana Brooks", "Red Rock Provisions", "1400 Canyon Rd", "Las Vegas", "NV", "89101"],
+  ["Sofia Marin", "Marin Family Restaurants", "233 Olive Ave", "Riverside", "CA", "92501"],
+  ["Kenji Mori", "Mori Lunch Counters", "81 Cedar St", "Tucson", "AZ", "85701"],
+  ["Grace Whitfield", "Whitfield School Supply", "12 Campus Way", "Irvine", "CA", "92602"],
+];
+
+const DEMO_LEADS: [string, string, string, string, string, string][] = [
+  ["Andre Lawson", "Lawson Fitness Clubs", "new", "website", "Wants two pallets a month for six clubs.", "Quiere dos tarimas al mes para seis gimnasios."],
+  ["Camila Reyes", "Reyes Food Trucks", "new", "instagram", "Asked for a price list in Spanish.", "Pidió la lista de precios en español."],
+  ["Noah Sandoval", "Sandoval Events", "qualified", "referral", "Three festivals this spring.", "Tres festivales esta primavera."],
+  ["Beth Harmon", "Harmon Hospitality", "qualified", "website", "Needs delivery to Phoenix.", "Necesita entrega en Phoenix."],
+  ["Victor Lam", "Lam Wholesale Club", "new", "phone", "Comparing three suppliers.", "Compara tres proveedores."],
+  ["Paula Nunez", "Nunez Bakery Cafes", "qualified", "whatsapp", "Sample case delivered.", "Caja de muestra entregada."],
+  ["Erik Dahl", "Dahl Office Coffee", "lost", "website", "Only needs single cases.", "Solo necesita cajas sueltas."],
+];
+
+const DEMO_INCOMING: Record<DemoLang, string>[] = [
+  { en: "Hi, can we add one more pallet to this week's order?", es: "Hola, ¿podemos sumar una tarima más al pedido de esta semana?" },
+  { en: "The driver just left. Everything arrived in good shape, thank you.", es: "El chofer acaba de salir. Todo llegó en buen estado, gracias." },
+  { en: "Do you have horchata back in stock?", es: "¿Ya tienen horchata otra vez?" },
+  { en: "Payment sent by Zelle. Can you confirm you got it?", es: "Ya mandé el pago por Zelle. ¿Me confirman que llegó?" },
+  { en: "Could we move the delivery to Thursday morning?", es: "¿Podemos mover la entrega al jueves por la mañana?" },
+  { en: "What is the price per pallet if we take four?", es: "¿Cuál es el precio por tarima si llevamos cuatro?" },
+];
+
+const DEMO_ANSWERS: Record<DemoLang, string>[] = [
+  { en: "Perfect, thank you. That works for us.", es: "Perfecto, gracias. Nos funciona." },
+  { en: "Got it. I will place the order from your shop page today.", es: "Entendido. Hoy hago el pedido desde su tienda." },
+  { en: "Great, please send the invoice when it is ready.", es: "Muy bien, mándeme la factura cuando esté lista." },
+  { en: "Thanks for the quick answer.", es: "Gracias por responder tan rápido." },
+];
+
+const DEMO_ARRIVALS: [string, string][] = [
+  ["Isabel Navarro", "Navarro Deli Group"],
+  ["Peter Holm", "Holm Street Markets"],
+  ["Lucia Campos", "Campos Juice Bars"],
+  ["Dwayne Carter", "Carter Sports Arenas"],
+  ["Mei Tanaka", "Tanaka Noodle Houses"],
+  ["Felipe Soto", "Soto Family Markets"],
+];
+
+function demoPhone(index: number) {
+  return `+1 ${["559", "562", "916", "661", "602", "775", "619", "626", "702", "951", "520", "949"][index % 12]} 555-01${String(10 + (index % 90)).padStart(2, "0")}`;
+}
+
+function demoEmail(name: string) {
+  return `${name.toLowerCase().normalize("NFD").replace(/[^a-z]+/g, ".")}@demo.example`;
+}
+
+async function bulkInsert(conn: Sql, table: string, columns: string[], rows: unknown[][]) {
+  if (rows.length) await conn.query(`INSERT INTO ${table} (${columns.join(", ")}) VALUES ?`, [rows]);
+}
+
+async function purgeExpiredDemos() {
+  const stale = await q(pool, `SELECT id FROM tenants WHERE demo_expires_at IS NOT NULL AND demo_expires_at < UTC_TIMESTAMP() LIMIT 5`);
+  if (!stale.length) return;
+  const ids = stale.map((row) => row.id);
+  await exec(
+    pool,
+    `DELETE FROM users
+      WHERE id IN (SELECT user_id FROM tenant_memberships WHERE tenant_id IN (?))
+        AND id NOT IN (SELECT m.user_id FROM tenant_memberships m JOIN tenants t ON t.id = m.tenant_id WHERE t.demo_expires_at IS NULL)`,
+    [ids],
+  );
+  await exec(pool, `DELETE FROM tenants WHERE id IN (?) AND demo_expires_at IS NOT NULL`, [ids]);
+}
+
+async function createDemo(lang: DemoLang) {
+  const stamp = randomBytes(5).toString("hex");
+  const testing = process.env.VITEST === "true";
+  const tenantId = randomUUID();
+  const userId = randomUUID();
+  const now = Date.now();
+  const ago = (days: number, hours = 0) => new Date(now - days * 86_400_000 - hours * 3_600_000);
+  const say = (en: string, es: string) => (lang === "es" ? es : en);
+
+  // The tenant is unreachable until its session is minted, so independent inserts run side by side.
+  const conn = pool;
+  const jobs: Promise<unknown>[] = [];
+  const run = <T,>(job: Promise<T>) => {
+    job.catch(() => undefined);
+    jobs.push(job);
+    return job;
+  };
+  try {
+    const userReady = run(exec(
+      conn,
+      `INSERT INTO users (id, email, first_name, last_name, phone, preferred_language, status) VALUES (?, ?, 'Maya', 'Torres', '+1 559 555-0100', ?, 'active')`,
+      [userId, testing ? `maya-${stamp}@example.test` : `maya-${stamp}@demo.example`, lang],
+    ));
+    await exec(
+      conn,
+      `INSERT INTO tenants (
+        id, slug, name, legal_name, email, phone, address_line1, address_line2, city, state, postal_code,
+        zelle_tag, warehouse_name, warehouse_email, ops_contact_name, ops_notify_email, next_invoice_number, demo_expires_at
+      ) VALUES (?, ?, 'Sierra Vista Drinks', 'Sierra Vista Drinks LLC', 'hello@demo.example', '+1 559 555-0100', '200 Demo Dock Rd', 'Bay 4',
+        'Fresno', 'CA', '93706', 'sierravistademo', ?, 'warehouse@demo.example', 'Maya Torres', 'ops@demo.example', 2001, ?)`,
+      [tenantId, `${testing ? "po-demo" : "demo"}-${stamp}`, say("Fresno warehouse", "Almacén Fresno"), new Date(now + DEMO_MS)],
+    );
+    await userReady;
+    run(exec(conn, `INSERT INTO tenant_memberships (tenant_id, user_id, role) VALUES (?, ?, 'owner')`, [tenantId, userId]));
+
+    run(bulkInsert(
+      conn,
+      "products",
+      ["id", "tenant_id", "sku", "name", "size_label", "invoice_label", "bottles_per_case", "cases_per_pallet", "price_per_case_cents", "reorder_cases", "website_listed", "auto_delisted"],
+      DEMO_PRODUCTS.map((item) => {
+        const out = item.target < item.perPallet;
+        const name = say(item.en, item.es);
+        return [randomUUID(), tenantId, item.sku, name, `${name} · ${item.size}`, `${name} ${item.bottles} / ${item.size}`, item.bottles, item.perPallet, item.price, item.reorder, out ? 0 : 1, out ? 1 : 0];
+      }),
+    ));
+
+    const accounts = DEMO_ACCOUNTS.map(([name, company, line1, city, state, postal], index) => ({
+      id: randomUUID(), name, company, line1, city, state, postal, email: demoEmail(name), phone: demoPhone(index), at: ago(index * 2, index),
+    }));
+    const leads = DEMO_LEADS.map(([name, company, status, source, en, es], index) => ({
+      id: randomUUID(), name, company, status, source, notes: say(en, es), email: demoEmail(name), phone: demoPhone(20 + index), at: ago(index, index + 1),
+    }));
+    const customersReady = run(bulkInsert(
+      conn,
+      "customers",
+      ["id", "tenant_id", "kind", "lead_status", "name", "company", "email", "phone", "address_line1", "city", "state", "postal_code", "source", "notes", "created_at", "updated_at"],
+      [
+        ...accounts.map((row) => [row.id, tenantId, "account", null, row.name, row.company, row.email, row.phone, row.line1, row.city, row.state, row.postal, "order", null, ago(60), row.at]),
+        ...leads.map((row) => [row.id, tenantId, "lead", row.status, row.name, row.company, row.email, row.phone, null, null, null, null, row.source, row.notes, row.at, row.at]),
+      ],
+    ));
+    run(bulkInsert(
+      conn,
+      "contacts",
+      ["id", "tenant_id", "first_name", "last_name", "email", "phone", "city", "state", "preferred_language", "notes"],
+      ([
+        ["Teresa", "Vega", "Fresno", "CA", "es", say("Night shift lead at the dock.", "Encargada del turno de noche en el andén.")],
+        ["Jordan", "Pike", "Reno", "NV", "en", say("Buyer for two store groups.", "Compra para dos grupos de tiendas.")],
+        ["Amara", "Osei", "Phoenix", "AZ", "en", say("Met at the beverage expo.", "Contacto de la expo de bebidas.")],
+        ["Ricardo", "Luna", "San Diego", "CA", "es", say("Prefers WhatsApp.", "Prefiere WhatsApp.")],
+        ["Claire", "Dubois", "Irvine", "CA", "en", say("School district purchasing.", "Compras del distrito escolar.")],
+        ["Mateo", "Cruz", "Tucson", "AZ", "es", say("Runs a small restaurant group.", "Dirige un grupo de restaurantes.")],
+      ] as string[][]).map(([first, last, city, state, language, notes], index) => [randomUUID(), tenantId, first, last, demoEmail(`${first} ${last}`), demoPhone(40 + index), city, state, language, notes]),
+    ));
+    run(bulkInsert(
+      conn,
+      "message_templates",
+      ["id", "tenant_id", "title", "category", "body_en", "body_es", "use_count"],
+      [
+        [randomUUID(), tenantId, say("Welcome", "Bienvenida"), "welcome", "Hi {{firstName}}, thanks for writing. We sell by the full pallet and deliver across CA, NV and AZ.", "Hola {{firstName}}, gracias por escribir. Vendemos por tarima completa y entregamos en CA, NV y AZ.", 42],
+        [randomUUID(), tenantId, say("Payment reminder", "Recordatorio de pago"), "reminder", "Hi {{firstName}}, your pallets are held. We release them as soon as the payment is in.", "Hola {{firstName}}, sus tarimas están apartadas. Las liberamos en cuanto llegue el pago.", 27],
+        [randomUUID(), tenantId, say("Out for delivery", "En camino"), "status_update", "Good news {{firstName}}, your order was picked up and is on its way.", "Buenas noticias {{firstName}}, su pedido ya salió y va en camino.", 63],
+        [randomUUID(), tenantId, say("Follow up", "Seguimiento"), "follow_up", "Hi {{firstName}}, did the last delivery arrive in good shape?", "Hola {{firstName}}, ¿la última entrega llegó en buen estado?", 18],
+        [randomUUID(), tenantId, say("Book a pickup", "Agendar recolección"), "scheduling", "Our dock is open Monday to Friday, 7 AM to 3 PM. Which day works for you?", "El andén abre de lunes a viernes, de 7 AM a 3 PM. ¿Qué día le conviene?", 11],
+      ],
+    ));
+    const subsReady = run(bulkInsert(
+      conn,
+      "subcontractors",
+      ["tenant_id", "name", "email", "phone", "pallet_capacity", "rate_cents", "rate_unit", "status", "service_states", "zip_prefixes", "notes"],
+      [
+        [tenantId, "Golden Mile Freight", "dispatch.golden@demo.example", demoPhone(60), 12, 6500, "pallet", "active", "CA", "", say("Next-day in California.", "Entrega al día siguiente en California.")],
+        [tenantId, "Desert Line Carriers", "dispatch.desert@demo.example", demoPhone(61), 20, 9200, "pallet", "active", "AZ,NV", "", say("Runs Tuesday and Friday.", "Sale martes y viernes.")],
+        [tenantId, "Bay Hopper Logistics", "dispatch.bay@demo.example", demoPhone(62), 6, 7800, "pallet", "paused", "CA", "940,941,945", say("Paused until March.", "En pausa hasta marzo.")],
+        [tenantId, "Tri Valley Haul", "dispatch.tri@demo.example", demoPhone(63), 10, 7100, "pallet", "onboarding", "CA", "", say("Waiting on insurance papers.", "Faltan los papeles del seguro.")],
+      ],
+    ));
+    await Promise.all([subsReady, customersReady]);
+    const subs = await q(conn, `SELECT id, name FROM subcontractors WHERE tenant_id = ?`, [tenantId]);
+    const carrierFor = (state: string) => Number(subs.find((row) => row.name === (state === "CA" ? "Golden Mile Freight" : "Desert Line Carriers"))!.id);
+
+    // Oldest first, so invoice numbers follow the calendar.
+    const plan = [
+      ...Array.from({ length: 16 }, (_, index) => (index === 5 || index === 11 ? "cancelled" : "delivered")),
+      "picked_up", "picked_up", "picked_up", "assigned", "assigned", "paid", "paid", "awaiting_payment", "awaiting_payment", "awaiting_payment",
+    ];
+    const refStamp = randomInt(36 ** 4, 36 ** 5).toString(36).toUpperCase();
+    const sellable = DEMO_PRODUCTS.slice(0, 5);
+    const orders = plan.map((status, index) => {
+      const buyer = accounts[(index * 5) % accounts.length];
+      const main = sellable[(index * 3) % sellable.length];
+      const extra = sellable[(index * 3 + 2) % sellable.length];
+      const lines = [{ item: main, pallets: 1 + ((index * 7) % 4) }, ...(index % 3 === 0 ? [{ item: extra, pallets: 1 + (index % 2) }] : [])].map(({ item, pallets }) => ({
+        item, pallets, cases: pallets * item.perPallet, total: pallets * item.perPallet * item.price,
+      }));
+      const delivery = status === "assigned" || (status !== "paid" && index % 3 !== 1);
+      const at = index < 23 ? ago(29 - index * 1.25, (index * 5) % 9) : new Date(now - (26 - index) * 47 * 60_000);
+      return {
+        ref: `PO${refStamp}${101 + index}`,
+        status, buyer, lines, delivery, at,
+        paid: !["cancelled", "awaiting_payment"].includes(status),
+        method: ["zelle", "check", "zelle", "ach"][index % 4],
+        total: lines.reduce((sum, line) => sum + line.total, 0),
+        carrier: delivery && !["cancelled", "awaiting_payment"].includes(status) ? carrierFor(buyer.state) : null,
+      };
+    });
+    const ordersReady = run(bulkInsert(
+      conn,
+      "orders",
+      ["tenant_id", "customer_id", "public_ref", "status", "delivery_preference", "payment_method", "payment_status", "subtotal_cents", "total_cents", "ship_name", "ship_line1", "ship_city", "ship_state", "ship_postal", "subcontractor_id", "due_on", "paid_at", "created_at"],
+      orders.map((row) => [tenantId, row.buyer.id, row.ref, row.status, row.delivery ? "delivery" : "pickup", row.method, row.paid ? "paid" : "unpaid", row.total, row.total, row.buyer.name, row.buyer.line1, row.buyer.city, row.buyer.state, row.buyer.postal, row.carrier, addDays(utcDay(row.at), 30), row.paid ? row.at : null, row.at]),
+    ));
+    await ordersReady;
+    const orderIds = new Map((await q(conn, `SELECT id, public_ref FROM orders WHERE tenant_id = ?`, [tenantId])).map((row) => [String(row.public_ref), Number(row.id)]));
+    run(bulkInsert(
+      conn,
+      "order_lines",
+      ["order_id", "sku", "pallets", "cases", "price_per_case_cents", "line_total_cents"],
+      orders.flatMap((row) => row.lines.map((line) => [orderIds.get(row.ref), line.item.sku, line.pallets, line.cases, line.item.price, line.total])),
+    ));
+    run(bulkInsert(
+      conn,
+      "assignments",
+      ["order_id", "subcontractor_id", "status"],
+      orders.filter((row) => row.carrier).map((row) => [orderIds.get(row.ref), row.carrier, row.status]),
+    ));
+
+    const paidOrders = orders.filter((row) => row.paid).map((row, index) => ({ ...row, number: 2001 + index }));
+    const nextNumber = 2001 + paidOrders.length;
+    const openBills = [
+      { buyer: accounts[4], item: DEMO_PRODUCTS[0], cases: 300, paid: 0, days: 12 },
+      { buyer: accounts[8], item: DEMO_PRODUCTS[3], cases: 480, paid: 0.5, days: 8 },
+      { buyer: accounts[1], item: DEMO_PRODUCTS[2], cases: 192, paid: 0, days: 3 },
+    ].map((bill, index) => ({ ...bill, number: nextNumber + index, total: bill.cases * bill.item.price }));
+    const billTo = (buyer: (typeof accounts)[number]) => [buyer.name, buyer.company, buyer.email, buyer.phone, `${buyer.line1}, ${buyer.city}, ${buyer.state} ${buyer.postal}`];
+    const invoicesReady = run(bulkInsert(
+      conn,
+      "invoices",
+      ["tenant_id", "order_id", "customer_id", "number", "status", "source", "issue_on", "due_on", "subtotal_cents", "total_cents", "paid_cents", "bill_name", "bill_company", "bill_email", "bill_phone", "bill_address"],
+      [
+        ...paidOrders.map((row) => [tenantId, orderIds.get(row.ref), row.buyer.id, row.number, "paid", "order", utcDay(row.at), addDays(utcDay(row.at), 30), row.total, row.total, row.total, ...billTo(row.buyer)]),
+        ...openBills.map((bill) => [tenantId, null, bill.buyer.id, bill.number, "outstanding", "import", utcDay(ago(bill.days)), addDays(utcDay(ago(bill.days)), 30), bill.total, bill.total, Math.round(bill.total * bill.paid), ...billTo(bill.buyer)]),
+      ],
+    ));
+    await invoicesReady;
+    const invoiceIds = new Map((await q(conn, `SELECT id, number FROM invoices WHERE tenant_id = ?`, [tenantId])).map((row) => [Number(row.number), Number(row.id)]));
+    run(bulkInsert(
+      conn,
+      "invoice_lines",
+      ["invoice_id", "sku", "description", "quantity_cases", "price_per_case_cents", "amount_cents"],
+      [
+        ...paidOrders.flatMap((row) => row.lines.map((line) => [invoiceIds.get(row.number), line.item.sku, `${say(line.item.en, line.item.es)} ${line.item.bottles} / ${line.item.size}`, line.cases, line.item.price, line.total])),
+        ...openBills.map((bill) => [invoiceIds.get(bill.number), bill.item.sku, `${say(bill.item.en, bill.item.es)} ${bill.item.bottles} / ${bill.item.size}`, bill.cases, bill.item.price, bill.total]),
+      ],
+    ));
+    run(bulkInsert(
+      conn,
+      "payments",
+      ["tenant_id", "order_id", "invoice_id", "method", "status", "amount_cents", "received_at", "recorded_by"],
+      paidOrders.map((row) => [tenantId, orderIds.get(row.ref), invoiceIds.get(row.number), row.method, "succeeded", row.total, row.at, userId]),
+    ));
+    run(exec(conn, `UPDATE tenants SET next_invoice_number = ? WHERE id = ?`, [nextNumber + openBills.length, tenantId]));
+
+    // Receipts are sized so the ledger lands on each product's target after every sale and hold.
+    const vendor = say("Sierra Vista bottling line", "Línea de envasado Sierra Vista");
+    const shares = [0.4, 0.3, 0.2, 0.1];
+    const receipts = DEMO_PRODUCTS.map((item) => {
+      const sold = orders.filter((row) => row.status !== "cancelled").flatMap((row) => row.lines).filter((line) => line.item.sku === item.sku).reduce((sum, line) => sum + line.cases, 0);
+      const need = item.target + sold;
+      const parts = shares.map((share) => Math.floor(need * share));
+      parts[0] += need - parts.reduce((sum, value) => sum + value, 0);
+      return { sku: item.sku, parts };
+    });
+    const runs = shares.map((_, index) => ({ series: String(301 + index), at: ago(33 - index * 8) }));
+    const runsReady = run(bulkInsert(conn, "inbound_shipments", ["tenant_id", "series", "vendor", "received_on", "posted", "created_at"], runs.map((run) => [tenantId, run.series, vendor, utcDay(run.at), 1, run.at])));
+    await runsReady;
+    const runIds = new Map((await q(conn, `SELECT id, series FROM inbound_shipments WHERE tenant_id = ?`, [tenantId])).map((row) => [String(row.series), Number(row.id)]));
+    run(bulkInsert(
+      conn,
+      "shipment_lines",
+      ["shipment_id", "sku", "cases"],
+      runs.flatMap((run, index) => receipts.map((row) => [runIds.get(run.series), row.sku, row.parts[index]])),
+    ));
+    run(bulkInsert(
+      conn,
+      "inventory_movements",
+      ["tenant_id", "sku", "movement_type", "cases_delta", "reference", "shipment_id", "order_id", "actor_user_id", "created_at"],
+      [
+        ...runs.flatMap((run, index) => receipts.map((row) => [tenantId, row.sku, "receipt", row.parts[index], run.series, runIds.get(run.series), null, userId, run.at])),
+        ...orders.flatMap((row) => row.lines.flatMap((line) => {
+          const base = (type: string, cases: number) => [tenantId, line.item.sku, type, cases, row.ref, null, orderIds.get(row.ref), userId, row.at];
+          if (row.status === "cancelled") return [base("reserve", -line.cases), base("release", line.cases)];
+          return [base(row.paid ? "sale" : "reserve", -line.cases)];
+        })),
+      ],
+    ));
+    run(bulkInsert(
+      conn,
+      "purchase_orders",
+      ["tenant_id", "series", "vendor", "buyer", "invoiced_cents", "paid_cents", "status", "paid_on"],
+      [
+        [tenantId, "301", vendor, "Maya Torres", 4_860_000, 4_860_000, "paid", utcDay(ago(20))],
+        [tenantId, "302", vendor, "Maya Torres", 3_725_000, 3_725_000, "paid", utcDay(ago(11))],
+        [tenantId, "303", vendor, "Maya Torres", 2_540_000, 1_270_000, "partial", null],
+        [tenantId, "304", vendor, "Maya Torres", 1_390_000, 0, "outstanding", null],
+      ],
+    ));
+    run(bulkInsert(
+      conn,
+      "stock_alerts",
+      ["tenant_id", "sku", "kind"],
+      DEMO_PRODUCTS.flatMap((item) => [
+        ...(item.target < item.reorder ? [[tenantId, item.sku, "reorder"]] : []),
+        ...(item.target < item.perPallet ? [[tenantId, item.sku, "delist"]] : []),
+      ]),
+    ));
+
+    type Chat = { name: string; phone: string | null; channel: string; customerId: string | null; mine: boolean; unread: number; minutes: number; lines: ["in" | "out" | "note", string][] };
+    const chats: Chat[] = [
+      { name: accounts[0].name, phone: accounts[0].phone, channel: "sms", customerId: accounts[0].id, mine: true, unread: 1, minutes: 6, lines: [
+        ["in", say("Good morning. Are the hibiscus pallets still on for today?", "Buenos días. ¿Siguen en pie las tarimas de jamaica para hoy?")],
+        ["out", say("Yes. Golden Mile picks them up at 10.", "Sí. Golden Mile las recoge a las 10.")],
+        ["in", say("Perfect. We will have the dock open.", "Perfecto. Tendremos el andén abierto.")],
+      ] },
+      { name: leads[1].name, phone: null, channel: "instagram", customerId: leads[1].id, mine: false, unread: 2, minutes: 18, lines: [
+        ["in", say("Hi! I saw your horchata post. Do you sell to food trucks?", "¡Hola! Vi su publicación de la horchata. ¿Venden a food trucks?")],
+        ["in", say("We have five trucks in Fresno.", "Tenemos cinco camiones en Fresno.")],
+      ] },
+      { name: accounts[4].name, phone: accounts[4].phone, channel: "whatsapp", customerId: accounts[4].id, mine: true, unread: 0, minutes: 95, lines: [
+        ["in", say("Can Desert Line deliver before noon on Friday?", "¿Desert Line puede entregar antes del mediodía el viernes?")],
+        ["note", say("Ask dispatch. They run Tuesday and Friday.", "Preguntar a despacho. Salen martes y viernes.")],
+        ["out", say("Confirmed. Friday, 9 to 11 AM.", "Confirmado. Viernes, de 9 a 11 AM.")],
+      ] },
+      { name: leads[0].name, phone: leads[0].phone, channel: "website", customerId: leads[0].id, mine: false, unread: 1, minutes: 140, lines: [
+        ["in", say("We run six gyms and need two pallets of water a month. Who can I talk to?", "Tenemos seis gimnasios y necesitamos dos tarimas de agua al mes. ¿Con quién hablo?")],
+      ] },
+      { name: accounts[7].name, phone: accounts[7].phone, channel: "sms", customerId: accounts[7].id, mine: false, unread: 0, minutes: 320, lines: [
+        ["out", say("Hi Owen, your pallets are held. We release them when the payment is in.", "Hola Owen, sus tarimas están apartadas. Las liberamos cuando llegue el pago.")],
+        ["in", say("Sending the Zelle this afternoon.", "Mando el Zelle esta tarde.")],
+        ["out", say("Thank you. We will confirm here.", "Gracias. Le confirmamos por aquí.")],
+      ] },
+      { name: "Teresa Vega", phone: demoPhone(40), channel: "facebook", customerId: null, mine: false, unread: 0, minutes: 1500, lines: [
+        ["in", say("Is the dock open on Saturday?", "¿El andén abre el sábado?")],
+        ["out", say("Monday to Friday, 7 AM to 3 PM.", "De lunes a viernes, de 7 AM a 3 PM.")],
+      ] },
+    ];
+    const threadsReady = run(bulkInsert(
+      conn,
+      "inbox_threads",
+      ["tenant_id", "channel", "contact_name", "contact_phone", "customer_id", "assigned_user_id", "status", "unread_count", "last_message_at"],
+      chats.map((chat) => [tenantId, chat.channel, chat.name, chat.phone, chat.customerId, chat.mine ? userId : null, "open", chat.unread, new Date(now - chat.minutes * 60_000)]),
+    ));
+    await threadsReady;
+    const threadIds = new Map((await q(conn, `SELECT id, contact_name FROM inbox_threads WHERE tenant_id = ?`, [tenantId])).map((row) => [String(row.contact_name), Number(row.id)]));
+    run(bulkInsert(
+      conn,
+      "inbox_messages",
+      ["thread_id", "direction", "kind", "body", "delivery_status", "author_user_id", "created_at"],
+      chats.flatMap((chat) => chat.lines.map(([side, body], index) => [
+        threadIds.get(chat.name),
+        side === "in" ? "in" : "out",
+        side === "note" ? "note" : "message",
+        body,
+        side === "out" ? "delivered" : "local",
+        side === "in" ? null : userId,
+        new Date(now - (chat.minutes + (chat.lines.length - 1 - index) * 4) * 60_000),
+      ])),
+    ));
+    await Promise.all(jobs);
+  } catch (error) {
+    await Promise.allSettled(jobs);
+    await exec(pool, `DELETE FROM tenants WHERE id = ? AND demo_expires_at IS NOT NULL`, [tenantId]);
+    await exec(pool, `DELETE FROM users WHERE id = ?`, [userId]);
+    throw error;
+  }
+  return { tenantId, userId };
+}
+
+type DemoEvent = {
+  id: string;
+  kind: "order" | "paid" | "picked_up" | "delivered" | "message" | "shipment" | "lead";
+  name: string;
+  ref: string | null;
+  pallets: number | null;
+  amountCents: number | null;
+  invoiceNumber: number | null;
+  at: string;
+};
+
+const DEMO_SCRIPT = ["order", "message", "paid", "picked_up", "lead", "order", "delivered", "shipment"] as const;
+
+/** Plays the next simulated event in a demo tenant. Real rows, through the same order and stock code. */
+async function demoPulse(actor: Actor): Promise<DemoEvent | null> {
+  const tenantId = actor.tenantId;
+  const lang = actor.preferredLanguage;
+  const bumped = await exec(pool, `UPDATE tenants SET demo_step = demo_step + 1 WHERE id = ? AND demo_expires_at > UTC_TIMESTAMP() AND demo_step < ?`, [tenantId, DEMO_MAX_STEPS]);
+  if (!bumped.affectedRows) return null;
+  const step = Number((await one(pool, `SELECT demo_step FROM tenants WHERE id = ?`, [tenantId]))?.demo_step || 1) - 1;
+  const event = (kind: DemoEvent["kind"], name: string, rest: Partial<DemoEvent> = {}): DemoEvent => ({
+    id: `${step}`, kind, name, ref: null, pallets: null, amountCents: null, invoiceNumber: null, at: new Date().toISOString(), ...rest,
+  });
+  const orderEvent = async (kind: DemoEvent["kind"], orderId: number) => {
+    const order = await orderDetail(pool, tenantId, orderId);
+    if (!order) return null;
+    return event(kind, order.customerCompany || order.customerName || order.shipName || order.publicRef, {
+      ref: order.publicRef,
+      pallets: order.lines.reduce((sum, line) => sum + line.pallets, 0),
+      amountCents: order.totalCents,
+      invoiceNumber: order.invoiceNumber,
+    });
+  };
+  const receiveMessage = async (thread: RowDataPacket, body: string) => {
+    await exec(pool, `INSERT INTO inbox_messages (thread_id, direction, kind, body, delivery_status) VALUES (?, 'in', 'message', ?, 'local')`, [thread.id, body]);
+    await exec(pool, `UPDATE inbox_threads SET unread_count = unread_count + 1, status = 'open', last_message_at = UTC_TIMESTAMP() WHERE id = ?`, [thread.id]);
+    return event("message", String(thread.contact_name));
+  };
+
+  // Someone wrote back from the desk: the customer answers before the script moves on.
+  const waiting = await one(
+    pool,
+    `SELECT t.id, t.contact_name FROM inbox_threads t
+       JOIN (SELECT x.thread_id, MAX(x.id) AS last_id FROM inbox_messages x JOIN inbox_threads y ON y.id = x.thread_id
+              WHERE y.tenant_id = ? AND x.kind <> 'note' GROUP BY x.thread_id) latest ON latest.thread_id = t.id
+       JOIN inbox_messages m ON m.id = latest.last_id
+      WHERE t.tenant_id = ? AND t.status = 'open' AND m.direction = 'out' AND m.kind = 'message' AND m.created_at > UTC_TIMESTAMP() - INTERVAL 10 MINUTE
+      ORDER BY m.id DESC LIMIT 1`,
+    [tenantId, tenantId],
+  );
+  if (waiting) return receiveMessage(waiting, DEMO_ANSWERS[step % DEMO_ANSWERS.length][lang]);
+
+  const placeOrder = async () => {
+    const stock = (await inventoryFor(pool, tenantId)).filter((item) => item.orderable).sort((a, b) => b.sellablePallets - a.sellablePallets);
+    const buyers = await q(pool, `SELECT * FROM customers WHERE tenant_id = ? AND kind = 'account' AND address_line1 IS NOT NULL AND state IS NOT NULL AND postal_code IS NOT NULL ORDER BY created_at, id LIMIT 12`, [tenantId]);
+    const item = stock[step % Math.min(3, stock.length || 1)];
+    const buyer = buyers[(step * 5) % (buyers.length || 1)];
+    if (!item || !buyer) return null;
+    const pallets = Math.min(item.sellablePallets, 1 + (step % 3));
+    const price = Number(item.pricePerCaseCents);
+    const cases = pallets * item.casesPerPallet;
+    const made = await createOrder({
+      tenantId,
+      actorUserId: null,
+      customerId: String(buyer.id),
+      lines: [{ sku: item.sku, pallets, cases, price, total: cases * price, label: item.invoiceLabel }],
+      products: [],
+      deliveryPreference: step % 4 === 1 ? "pickup" : "delivery",
+      paymentMethod: step % 2 ? "check" : "zelle",
+      markPaid: false,
+      ship: { name: String(buyer.name), line1: String(buyer.address_line1), line2: null, city: buyer.city ? String(buyer.city) : null, state: String(buyer.state), postal: String(buyer.postal_code) },
+      idempotencyKey: `demo-${step}`,
+      notes: null,
+    });
+    return orderEvent("order", made.orderId);
+  };
+  const move = async (from: string[], to: "picked_up" | "delivered") => {
+    const next = await one(pool, `SELECT id FROM orders WHERE tenant_id = ? AND status IN (?) ORDER BY paid_at, id LIMIT 1`, [tenantId, from]);
+    if (!next) return null;
+    const changed = await exec(pool, `UPDATE orders SET status = ? WHERE id = ? AND status IN (?)`, [to, next.id, from]);
+    if (!changed.affectedRows) return null;
+    await exec(pool, `UPDATE assignments SET status = ? WHERE order_id = ?`, [to, next.id]);
+    return orderEvent(to, Number(next.id));
+  };
+
+  switch (DEMO_SCRIPT[step % DEMO_SCRIPT.length]) {
+    case "message": {
+      const threads = await q(pool, `SELECT id, contact_name FROM inbox_threads WHERE tenant_id = ? AND customer_id IS NOT NULL ORDER BY id LIMIT 6`, [tenantId]);
+      if (!threads.length) return placeOrder();
+      const round = Math.floor(step / DEMO_SCRIPT.length);
+      return receiveMessage(threads[round % threads.length], DEMO_INCOMING[round % DEMO_INCOMING.length][lang]);
+    }
+    case "paid": {
+      const next = await one(pool, `SELECT id, payment_method FROM orders WHERE tenant_id = ? AND status = 'awaiting_payment' ORDER BY id DESC LIMIT 1`, [tenantId]);
+      if (!next) return placeOrder();
+      const method = ["zelle", "check", "ach", "card"].includes(String(next.payment_method)) ? String(next.payment_method) : "zelle";
+      await withTx((conn) => settlePaid(conn, tenantId, Number(next.id), null, method));
+      return orderEvent("paid", Number(next.id));
+    }
+    case "picked_up":
+      return (await move(["paid", "assigned"], "picked_up")) ?? placeOrder();
+    case "delivered":
+      return (await move(["picked_up"], "delivered")) ?? placeOrder();
+    case "shipment": {
+      const low = (await inventoryFor(pool, tenantId)).sort((a, b) => a.sellablePallets - b.sellablePallets)[0];
+      if (!low) return null;
+      const pallets = 8;
+      const cases = pallets * low.casesPerPallet;
+      const series = `L${400 + step}`;
+      await withTx(async (conn) => {
+        const vendor = lang === "es" ? "Línea de envasado Sierra Vista" : "Sierra Vista bottling line";
+        const made = await exec(conn, `INSERT INTO inbound_shipments (tenant_id, series, vendor, received_on, posted) VALUES (?, ?, ?, ?, 1)`, [tenantId, series, vendor, utcDay()]);
+        await exec(conn, `INSERT INTO shipment_lines (shipment_id, sku, cases) VALUES (?, ?, ?)`, [made.insertId, low.sku, cases]);
+        await exec(
+          conn,
+          `INSERT INTO inventory_movements (tenant_id, sku, movement_type, cases_delta, reference, shipment_id) VALUES (?, ?, 'receipt', ?, ?, ?)`,
+          [tenantId, low.sku, cases, series, made.insertId],
+        );
+        await refreshSku(conn, tenantId, low.sku);
+      });
+      return event("shipment", low.name, { ref: low.sku, pallets });
+    }
+    case "lead": {
+      const round = Math.floor(step / DEMO_SCRIPT.length);
+      const [name, company] = DEMO_ARRIVALS[round % DEMO_ARRIVALS.length];
+      if (round >= DEMO_ARRIVALS.length) return placeOrder();
+      await exec(
+        pool,
+        `INSERT INTO customers (id, tenant_id, kind, lead_status, name, company, email, phone, source, updated_at) VALUES (?, ?, 'lead', 'new', ?, ?, ?, ?, 'website', UTC_TIMESTAMP())`,
+        [randomUUID(), tenantId, name, company, demoEmail(name), demoPhone(70 + round)],
+      );
+      return event("lead", company);
+    }
+    default:
+      return placeOrder();
+  }
+}
+
 function route(fn: (req: Request, res: Response) => Promise<unknown>) {
   return (req: Request, res: Response, next: NextFunction) => {
     fn(req, res).catch(next);
@@ -1499,6 +2070,8 @@ function buildApp() {
   const app = express();
   app.set("trust proxy", 1);
   app.use(express.json({ limit: "4mb" }));
+  // After the body parser, which can drop the async context.
+  app.use((_req, _res, next) => requestScope.run({ demo: false }, next));
 
   app.get("/api/health", (_req, res) => {
     res.json({ ok: true, service: "pallet-os" });
@@ -1516,7 +2089,8 @@ function buildApp() {
       }
       const membership = await one(
         pool,
-        `SELECT id FROM tenant_memberships WHERE user_id = ? AND status = 'active' LIMIT 1`,
+        `SELECT m.id FROM tenant_memberships m JOIN tenants t ON t.id = m.tenant_id
+          WHERE m.user_id = ? AND m.status = 'active' AND t.demo_expires_at IS NULL LIMIT 1`,
         [user.id],
       );
       if (!membership) {
@@ -1608,10 +2182,61 @@ function buildApp() {
   );
 
   app.post(
+    "/api/auth/demo",
+    limiter(8),
+    route(async (req, res) => {
+      const token = readToken(req);
+      if (token && !token.includes(".")) {
+        const current = await actorFromSession(token).catch(() => null);
+        if (current?.actor.demoExpiresAt) {
+          res.json({ user: publicUser(current.actor) });
+          return;
+        }
+        // Never swap a real member's session for a demo one.
+        if (current) throw new HttpError(409, "demo.signedIn");
+      }
+      await purgeExpiredDemos().catch((error) => console.error("[demo]", error?.message ?? error));
+      const load = await one(
+        pool,
+        `SELECT COUNT(*) AS active, COALESCE(SUM(EXISTS (
+                  SELECT 1 FROM user_sessions s WHERE s.tenant_id = t.id AND s.ip_address = ? AND s.created_at > UTC_TIMESTAMP() - INTERVAL 1 HOUR
+                )), 0) AS mine
+           FROM tenants t WHERE t.demo_expires_at > UTC_TIMESTAMP()`,
+        [clientIp(req) || ""],
+      );
+      const lifted = process.env.VITEST === "true";
+      if (!lifted && (Number(load?.active || 0) >= DEMO_MAX_ACTIVE || Number(load?.mine || 0) >= DEMO_MAX_PER_IP)) {
+        throw new HttpError(429, "demo.busy");
+      }
+      const made = await createDemo(req.body?.language === "es" ? "es" : "en");
+      const session = await mintSession(req, res, made.userId, made.tenantId);
+      res.status(201).json({ user: publicUser((await actorFromSession(session)).actor) });
+    }),
+  );
+
+  app.post(
+    "/api/demo/pulse",
+    limiter(240),
+    route(async (req, res) => {
+      const actor = await requireActor(req);
+      if (!actor.demoExpiresAt) throw new HttpError(403, "auth.forbidden");
+      res.json({ event: await demoPulse(actor) });
+    }),
+  );
+
+  app.post(
     "/api/auth/logout",
     route(async (req, res) => {
       const token = readToken(req);
       if (token && !token.includes(".")) {
+        // Nobody can come back to a demo without its cookie, so leaving ends it.
+        await exec(
+          pool,
+          `UPDATE tenants t JOIN user_sessions s ON s.tenant_id = t.id
+              SET t.demo_expires_at = UTC_TIMESTAMP()
+            WHERE s.token_hash = ? AND t.demo_expires_at IS NOT NULL`,
+          [sha256(token)],
+        );
         await exec(pool, `UPDATE user_sessions SET is_active = 0 WHERE token_hash = ?`, [sha256(token)]);
       }
       clearSession(req, res);
@@ -1678,8 +2303,7 @@ function buildApp() {
   app.get(
     "/api/public/:slug/catalog",
     route(async (req, res) => {
-      const tenant = await one(pool, `SELECT * FROM tenants WHERE slug = ?`, [req.params.slug]);
-      if (!tenant) throw new HttpError(404, "records.notFound");
+      const tenant = await publicTenant(String(req.params.slug));
       // Public catalog: only listed (or auto-delisted for stock, shown as out of stock), priced products, and only the fields the shop needs (no internal stock levels).
       const products = (await inventoryFor(pool, String(tenant.id)))
         .filter((product) => (product.websiteListed || product.autoDelisted) && product.pricePerCaseCents != null && product.pricePerCaseCents > 0)
@@ -1708,8 +2332,7 @@ function buildApp() {
     "/api/public/:slug/checkout",
     limiter(20),
     route(async (req, res) => {
-      const tenant = await one(pool, `SELECT * FROM tenants WHERE slug = ?`, [req.params.slug]);
-      if (!tenant) throw new HttpError(404, "records.notFound");
+      const tenant = await publicTenant(String(req.params.slug));
       const products = await q(pool, `SELECT * FROM products WHERE tenant_id = ? AND active = 1 AND (website_listed = 1 OR auto_delisted = 1)`, [tenant.id]);
       const parsed = parseOrderBody(req.body, products, false);
       if (!req.body?.contact?.email) throw new HttpError(400, "validation.email");
@@ -3344,6 +3967,7 @@ function buildApp() {
     route(async (req, res) => {
       const actor = await requireActor(req);
       assertRole(actor, ["owner", "admin"]);
+      if (actor.demoExpiresAt) throw new HttpError(403, "demo.unavailable");
       const role = String(req.body?.role || "");
       if (!["owner", "admin", "warehouse", "sales"].includes(role)) throw new HttpError(400, "team.invalidRole");
       const email = asEmail(req.body?.email);

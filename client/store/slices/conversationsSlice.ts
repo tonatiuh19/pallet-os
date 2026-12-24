@@ -1,4 +1,5 @@
 import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
+import { latestOnly } from "@/store/latestOnly";
 import { api, readApiError, type ApiFailure } from "@/lib/api";
 import type { PageInfo } from "@/store/slices/opsSlice";
 
@@ -78,6 +79,7 @@ type DeskState = {
   blocked: { id: string; phone: string; reason: string | null }[];
   phone: PhoneSettings | null;
   seen: Record<string, boolean>;
+  latest?: Record<string, string>;
   error: string | null;
   detail: Record<string, unknown> | null;
   saving: boolean;
@@ -315,7 +317,7 @@ const conversationsSlice = createSlice({
         state.unread = Math.max(0, state.unread - cleared);
         state.thread = action.payload.thread;
         state.messages = action.payload.messages;
-        state.threads = state.threads.map((row) => (row.id === action.payload.thread.id ? action.payload.thread : row));
+        state.threads = state.threads.map((row) => (row.id === action.payload.thread.id ? { ...action.payload.thread, lastBody: action.payload.messages[action.payload.messages.length - 1]?.body || row.lastBody } : row));
       })
       .addCase(fetchContacts.fulfilled, (state, action: { payload: any }) => {
         state.contacts = action.payload.contacts;
@@ -362,7 +364,7 @@ const conversationsSlice = createSlice({
         (state, action) => {
           const key = action.type.split("/")[1];
           if (READ.has(key)) state.seen[key] = true;
-          state.saving = false;
+          else state.saving = false;
         },
       )
       .addMatcher(
@@ -370,7 +372,7 @@ const conversationsSlice = createSlice({
         (state, action: { type: string; payload?: ApiFailure }) => {
           const key = action.type.split("/")[1];
           if (READ.has(key)) state.seen[key] = true;
-          state.saving = false;
+          else state.saving = false;
           state.error = action.payload?.error || "errors.server";
           state.detail = action.payload?.detail || null;
         },
@@ -378,4 +380,9 @@ const conversationsSlice = createSlice({
   },
 });
 
-export default conversationsSlice.reducer;
+function readKey(action: { type: string }) {
+  const [slice, key] = action.type.split("/");
+  return slice === "desk" && READ.has(key) ? key : null;
+}
+
+export default latestOnly(conversationsSlice.reducer, readKey);

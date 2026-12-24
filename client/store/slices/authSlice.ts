@@ -14,6 +14,8 @@ export type SessionUser = {
   tenantId: string;
   tenantName: string;
   tenantSlug: string;
+  /** Set only for a throwaway demo desk. */
+  demo?: { expiresAt: string } | null;
 };
 
 type AuthState = {
@@ -21,6 +23,7 @@ type AuthState = {
   status: "unknown" | "loading" | "ready";
   requesting: boolean;
   verifying: boolean;
+  startingDemo?: boolean;
   error: string | null;
 };
 
@@ -52,6 +55,15 @@ export const verifyOtp = createAsyncThunk(
     }
   },
 );
+
+export const startDemo = createAsyncThunk("auth/demo", async (language: "en" | "es", { rejectWithValue }) => {
+  try {
+    const { data } = await api.post<{ user: SessionUser }>("/auth/demo", { language });
+    return data.user;
+  } catch (error) {
+    return rejectWithValue(readApiError(error));
+  }
+});
 
 function httpStatus(error: unknown) {
   if (typeof error !== "object" || !error || !("response" in error)) return undefined;
@@ -147,6 +159,19 @@ const authSlice = createSlice({
       })
       .addCase(verifyOtp.rejected, (state, action) => {
         state.verifying = false;
+        state.error = failure(action.payload);
+      })
+      .addCase(startDemo.pending, (state) => {
+        state.startingDemo = true;
+        state.error = null;
+      })
+      .addCase(startDemo.fulfilled, (state, action) => {
+        state.startingDemo = false;
+        state.user = action.payload;
+        state.status = "ready";
+      })
+      .addCase(startDemo.rejected, (state, action) => {
+        state.startingDemo = false;
         state.error = failure(action.payload);
       })
       .addCase(fetchMe.pending, (state) => {

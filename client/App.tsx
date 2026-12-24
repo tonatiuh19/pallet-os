@@ -5,10 +5,12 @@ import { Toaster } from "@/components/ui/toaster";
 import { createRoot } from "react-dom/client";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { MotionConfig } from "framer-motion";
 import { Provider } from "react-redux";
 import { BrowserRouter, Navigate, Routes, Route } from "react-router-dom";
 import { store } from "@/store";
 import AppShell from "@/components/pallet-os/AppShell";
+import DemoLaunch from "@/components/pallet-os/DemoLaunch";
 import RequireAuth from "@/components/pallet-os/RequireAuth";
 import Index from "./pages/Index";
 import Landing from "./pages/Landing";
@@ -30,7 +32,9 @@ import NotFound from "./pages/NotFound";
 
 const App = () => (
   <Provider store={store}>
+    <MotionConfig reducedMotion="user">
     <TooltipProvider>
+      <DemoLaunch />
       <Toaster />
       <Sonner position="top-right" />
       <BrowserRouter>
@@ -61,6 +65,7 @@ const App = () => (
         </Routes>
       </BrowserRouter>
     </TooltipProvider>
+    </MotionConfig>
   </Provider>
 );
 

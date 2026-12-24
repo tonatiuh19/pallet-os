@@ -30,7 +30,25 @@ The rail and the sheet are split into Floor, Sales, Money, People, and Setup. Th
 
 ## Loading
 
+Every page and panel has its own skeleton in `skeletons.tsx`, with the size and position of the content it stands in for. `PageSkeleton` picks one by path while the session is checked. A bone is a soft tea tint with one light band moved by `transform`, and bones start 70ms apart. Real content rises in over them. Photos show initials until they decode. A live refresh never brings a skeleton back.
+
 Every screen that waits on the network uses a tea shimmer, not a spinner or the word "Loading" alone. The signed-in shell draws the rail, the top bar, the tab bar, and the first page while the session resolves. Collection screens keep their title and search, then fill with card shapes under 900px and row shapes from 900px up. Dashboard, inventory, settings, shop, and inbox use the same bone for stats, cards, fields, and messages. `prefers-reduced-motion` holds the shimmer still.
+
+## Motion
+
+Motion explains what changed. It is short, uses one ease (`cubic-bezier(0.22, 1, 0.36, 1)`) or a spring, and moves only `transform` and `opacity`.
+
+- Page: blocks rise 14px in order, 45ms apart (`pallet-page`). Forms in a panel do the same (`pallet-cascade`).
+- Navigation: one highlight glides between items on the rail, the tab bar, and the conversation filters.
+- Surfaces: a dialog scales in, a side panel slides from the right, a sheet slides up. Each has an exit. On a phone, a sheet and the More menu close with a downward swipe on the header.
+- Numbers roll from the old value to the new one (`AnimatedNumber`). Status is a pill that pops when it changes (`StatusPill`). An order shows its four steps (`OrderTrack`).
+- A record that arrives while a list is open rises in with an amber wash (`pallet-fresh`).
+- Controls shrink slightly when pressed (`pallet-press`). Cards lift on hover only where hover exists.
+- `prefers-reduced-motion` removes delays, loops, and movement everywhere.
+
+## Demo desk
+
+"Try the live demo" on the landing page and sign-in opens a private company with sample data, with no email and no code. Each visitor gets their own, for 24 hours, and leaving ends it. A bar at the top of every page shows the latest event. It opens the activity list, the demo's own shop, pause, and leave. About every 16 seconds, while the tab is visible, the next event arrives: an order, a message, a payment, a pickup, a lead, a delivery, or a shipment. A reply in Conversations gets an answer a few seconds later. Nothing leaves a demo: email, texts, calls, uploads, and invites are off at the API. People, companies, phones, and addresses are fictional.
 
 ## Lists
 

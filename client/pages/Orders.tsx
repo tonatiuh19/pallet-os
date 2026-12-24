@@ -4,10 +4,13 @@ import { useFormik } from "formik";
 import * as Yup from "yup";
 import { DataGrid } from "@/components/pallet-os/DataGrid";
 import ErrorNote from "@/components/pallet-os/ErrorNote";
+import OrderTrack from "@/components/pallet-os/OrderTrack";
 import RecordSurface from "@/components/pallet-os/RecordSurface";
+import StatusPill from "@/components/pallet-os/StatusPill";
 import { amberButton, fieldClass, primaryButton } from "@/components/pallet-os/forms";
 import { useListControls } from "@/components/pallet-os/useListControls";
 import { formatUsd } from "@/lib/format";
+import { useLiveRefresh } from "@/hooks/use-live-refresh";
 import { useCan } from "@/hooks/use-can";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { advanceOrder, cancelOrder, createOrder, fetchCustomers, fetchInventory, fetchOrders, payOrder, type OrderRecord } from "@/store/slices/opsSlice";
@@ -21,7 +24,9 @@ export default function Orders() {
   const canOrder = can("manageOrders");
   const canFulfill = can("fulfillOrders");
   const [creating, setCreating] = useState(false);
-  const [selected, setSelected] = useState<OrderRecord | null>(null);
+  const [picked, setSelected] = useState<OrderRecord | null>(null);
+  // Follow the live row, so the open panel never offers a step the order already took.
+  const selected = picked ? orders.find((order) => order.id === picked.id) ?? picked : null;
 
   useEffect(() => {
     void dispatch(fetchOrders(list.query));
@@ -36,6 +41,8 @@ export default function Orders() {
     void dispatch(fetchInventory());
     void dispatch(fetchOrders(list.query));
   };
+
+  useLiveRefresh(refresh);
 
   const form = useFormik({
     initialValues: { customerId: "", sku: "", pallets: 1, deliveryPreference: "pickup", paymentMethod: "zelle", markPaid: true, state: "", postal: "", line1: "", city: "" },
@@ -129,7 +136,8 @@ export default function Orders() {
       <RecordSurface mode="edit" open={Boolean(selected)} title={selected?.publicRef || t("orders.detail")} onOpenChange={(open) => { if (!open) setSelected(null); }}>
         {selected ? (
           <div className="space-y-3 text-sm">
-            <p>{selected.customerCompany || selected.customerName}</p>
+            <OrderTrack status={selected.status} />
+            <p className="text-base font-semibold text-tea-900">{selected.customerCompany || selected.customerName}</p>
             <p>{t(`orders.status.${selected.status}`)} · {t(`orders.paymentStatus.${selected.paymentStatus}`)} · {formatUsd(selected.totalCents)}</p>
             <p>{selected.lines.map((line) => `${line.sku} × ${line.pallets}`).join(", ")}</p>
             <p className="text-muted-foreground">{[selected.shipLine1, selected.shipCity, selected.shipState, selected.shipPostal].filter(Boolean).join(", ")}</p>
@@ -169,8 +177,8 @@ export default function Orders() {
         columns={[
           { key: "ref", label: t("orders.ref"), sortable: true, render: (row) => row.publicRef },
           { key: "name", label: t("orders.customer"), render: (row) => row.customerCompany || row.customerName || "" },
-          { key: "status", label: t("grid.status"), sortable: true, render: (row) => t(`orders.status.${row.status}`) },
-          { key: "payment", label: t("orders.payment"), sortable: true, render: (row) => t(`orders.paymentStatus.${row.paymentStatus}`) },
+          { key: "status", label: t("grid.status"), sortable: true, render: (row) => <StatusPill key={row.status} status={row.status} label={t(`orders.status.${row.status}`)} /> },
+          { key: "payment", label: t("orders.payment"), sortable: true, render: (row) => <StatusPill key={row.paymentStatus} status={row.paymentStatus} label={t(`orders.paymentStatus.${row.paymentStatus}`)} /> },
           { key: "total", label: t("common.total"), sortable: true, render: (row) => formatUsd(row.totalCents) },
           { key: "lines", label: t("common.pallets"), render: (row) => row.lines.map((line) => `${line.sku} × ${line.pallets}`).join(", ") },
         ]}
@@ -178,7 +186,7 @@ export default function Orders() {
           <article className="rounded-3xl border border-border bg-card p-5">
             <div className="flex items-start justify-between gap-3">
               <h2 className="font-display text-xl">{row.publicRef}</h2>
-              <span className="text-sm">{t(`orders.status.${row.status}`)}</span>
+              <StatusPill key={row.status} status={row.status} label={t(`orders.status.${row.status}`)} />
             </div>
             <p className="mt-1 text-sm">{row.customerCompany || row.customerName}</p>
             <p className="text-sm text-muted-foreground">{formatUsd(row.totalCents)} · {row.lines.map((line) => `${line.sku} × ${line.pallets}`).join(", ")}</p>

@@ -7,6 +7,7 @@ import ErrorNote from "@/components/pallet-os/ErrorNote";
 import FieldError from "@/components/pallet-os/FieldError";
 import RecordSurface from "@/components/pallet-os/RecordSurface";
 import { amberButton, fieldClass, primaryButton } from "@/components/pallet-os/forms";
+import StatusPill from "@/components/pallet-os/StatusPill";
 import { useListControls } from "@/components/pallet-os/useListControls";
 import { formatUsd } from "@/lib/format";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
@@ -89,7 +90,7 @@ export default function Subcontractors() {
         onRowClick={(row) => { dispatch(clearOpsError()); setCreating(false); setSelected(row); }}
         columns={[
           { key: "name", label: t("shop.name"), sortable: true, render: (row) => row.name },
-          { key: "status", label: t("grid.status"), sortable: true, render: (row) => t(`subs.status.${row.status}`) },
+          { key: "status", label: t("grid.status"), sortable: true, render: (row) => <StatusPill key={row.status} status={row.status} label={t(`subs.status.${row.status}`)} /> },
           { key: "coverage", label: t("subs.states"), render: (row) => row.serviceStates.join(", ") },
           { key: "capacity", label: t("subs.capacity"), sortable: true, render: (row) => row.palletCapacity },
           { key: "rate", label: t("subs.rate"), sortable: true, render: (row) => formatUsd(row.rateCents) },
@@ -98,7 +99,7 @@ export default function Subcontractors() {
           <article className="rounded-3xl border border-border bg-card p-5">
             <div className="flex items-start justify-between gap-3">
               <h2 className="font-display text-xl">{row.name}</h2>
-              <span className="text-sm">{t(`subs.status.${row.status}`)}</span>
+              <StatusPill key={row.status} status={row.status} label={t(`subs.status.${row.status}`)} />
             </div>
             <p className="mt-1 text-sm text-muted-foreground">{row.serviceStates.join(", ")} · {row.palletCapacity} · {formatUsd(row.rateCents)}</p>
           </article>

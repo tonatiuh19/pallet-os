@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from "react";
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { AnimatePresence, motion, useDragControls } from "framer-motion";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import {
   BookUser,
@@ -28,7 +29,10 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
+import Avatar from "@/components/pallet-os/Avatar";
+import DemoBar from "@/components/pallet-os/DemoBar";
 import LanguageToggle from "@/components/pallet-os/LanguageToggle";
+import { useLiveRefresh } from "@/hooks/use-live-refresh";
 import { cn } from "@/lib/utils";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { logout } from "@/store/slices/authSlice";
@@ -56,6 +60,9 @@ export const NAV_ITEMS: NavItem[] = [
   { labelKey: "nav.settings", to: "/settings", icon: Settings, section: "nav.sectionSetup" },
 ];
 
+/** Shared spring for the highlight that slides between navigation items. */
+const GLIDE = { type: "spring", stiffness: 420, damping: 36 } as const;
+
 const TAB_PATHS = ["/dashboard", "/inventory", "/orders", "/conversations"];
 
 function NavList({ onNavigate, sheet = false, unread = 0 }: { onNavigate?: () => void; sheet?: boolean; unread?: number }) {
@@ -77,14 +84,19 @@ function NavList({ onNavigate, sheet = false, unread = 0 }: { onNavigate?: () =>
               onClick={onNavigate}
               className={({ isActive }) =>
                 cn(
-                  "flex min-w-0 items-center gap-2 rounded-xl border border-transparent px-3 py-2.5 text-sm font-medium text-jasmine/80 hover:border-amber/35 hover:bg-white/10 hover:text-jasmine",
-                  isActive && "border-amber/35 bg-white/10 text-amber",
+                  "pallet-press group relative flex min-w-0 items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-medium text-jasmine/80 hover:bg-white/5 hover:text-jasmine",
+                  isActive && "text-amber hover:text-amber",
                 )
               }
             >
-              <item.icon className="h-4 w-4 shrink-0" aria-hidden />
-              {item.to === "/conversations" && unread > 0 ? <span className="rounded-full bg-amber px-1.5 text-[10px] font-semibold text-tea-900">{unread}</span> : null}
-              <span className="truncate">{t(item.labelKey)}</span>
+              {({ isActive }) => (
+                <>
+                  {isActive ? <motion.span layoutId={sheet ? "sheet-glide" : "rail-glide"} transition={GLIDE} className="absolute inset-0 rounded-xl border border-amber/35 bg-white/10" aria-hidden /> : null}
+                  <item.icon className="relative h-4 w-4 shrink-0 transition-transform duration-300 group-hover:scale-110" aria-hidden />
+                  {item.to === "/conversations" && unread > 0 ? <span key={unread} className="pallet-pop relative rounded-full bg-amber px-1.5 text-[10px] font-semibold text-tea-900">{unread}</span> : null}
+                  <span className="relative truncate">{t(item.labelKey)}</span>
+                </>
+              )}
             </NavLink>
           </Fragment>
         );
@@ -100,9 +112,7 @@ function AccountLink({ onNavigate }: { onNavigate?: () => void }) {
   const initials = user ? `${user.firstName?.[0] || ""}${user.lastName?.[0] || ""}`.toUpperCase() : "";
   return (
     <NavLink to="/profile" onClick={onNavigate} className="flex min-w-0 items-center gap-2 rounded-xl px-1 py-1 hover:bg-white/10">
-      <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white/10 text-xs font-semibold">
-        {user?.avatarUrl ? <img src={user.avatarUrl} alt="" className="h-full w-full object-cover" /> : initials}
-      </span>
+      <Avatar src={user?.avatarUrl} initials={initials} className="h-9 w-9 bg-white/10 text-xs" />
       <span className="min-w-0">
         <span className="block truncate text-sm font-medium text-jasmine">{name}</span>
         <span className="block truncate text-[11px] text-jasmine/60">{user?.email}</span>
@@ -116,14 +126,24 @@ export default function AppShell() {
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const sheetDrag = useDragControls();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const tabs = NAV_ITEMS.filter((item) => TAB_PATHS.includes(item.to));
   const unread = useAppSelector((state) => state.desk.unread);
+  const demo = useAppSelector((state) => Boolean(state.auth.user?.demo));
 
   useEffect(() => {
     void dispatch(fetchUnread());
   }, [dispatch]);
+
+  useLiveRefresh(() => void dispatch(fetchUnread()));
+
+  // Each page starts at its top, like a native screen.
+  useEffect(() => {
+    if (window.scrollY > 0) window.scrollTo(0, 0);
+  }, [pathname]);
 
   useEffect(() => {
     document.documentElement.classList.remove("dark");
@@ -183,7 +203,7 @@ export default function AppShell() {
     <div className="min-h-screen min-w-0 bg-background text-foreground">
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 min-w-0 flex-col bg-tea-900 px-4 py-6 text-jasmine min-[900px]:flex">
         <div className="px-2 font-display text-2xl">{t("common.appName")}</div>
-        <button type="button" onClick={() => setPaletteOpen(true)} className="mt-6 flex items-center justify-between rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-left text-sm text-jasmine/70">
+        <button type="button" onClick={() => setPaletteOpen(true)} className="pallet-press mt-6 flex items-center justify-between rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-left text-sm text-jasmine/70 hover:border-amber/40 hover:text-jasmine">
           <span className="truncate">{t("common.search")}</span>
           <kbd className="rounded-md border border-white/20 px-1.5 py-0.5 text-[11px]">⌘K</kbd>
         </button>
@@ -211,18 +231,35 @@ export default function AppShell() {
         </div>
       </header>
 
+      <AnimatePresence>
       {menuOpen ? (
-        <button type="button" className="fixed inset-0 z-40 bg-tea-900/55 backdrop-blur-[2px] min-[900px]:hidden" aria-label={t("common.closeNav")} onClick={() => setMenuOpen(false)} />
+        <motion.button key="scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.25 }} type="button" className="fixed inset-0 z-40 bg-tea-900/55 backdrop-blur-[2px] min-[900px]:hidden" aria-label={t("common.closeNav")} onClick={() => setMenuOpen(false)} />
       ) : null}
       {menuOpen ? (
-        <div
+        <motion.div
+          key="sheet"
           ref={drawerRef}
+          initial={{ y: "100%" }}
+          animate={{ y: 0 }}
+          exit={{ y: "100%", transition: { duration: 0.24, ease: [0.4, 0, 1, 1] } }}
+          transition={{ type: "spring", stiffness: 340, damping: 34 }}
+          drag="y"
+          dragListener={false}
+          dragControls={sheetDrag}
+          dragConstraints={{ top: 0, bottom: 0 }}
+          dragElastic={{ top: 0.04, bottom: 0.9 }}
+          onDragEnd={(_event, info) => {
+            if (info.offset.y > 110 || info.velocity.y > 600) setMenuOpen(false);
+          }}
           role="dialog"
           aria-modal="true"
           aria-label={t("nav.menu")}
-          className="fixed inset-x-0 bottom-0 z-50 flex max-h-[min(86dvh,44rem)] w-full min-w-0 flex-col overflow-hidden rounded-t-[22px] bg-tea-900 text-jasmine shadow-[0_-18px_50px_rgb(0_0_0/0.35)] animate-in slide-in-from-bottom duration-300 min-[900px]:hidden"
+          className="fixed inset-x-0 bottom-0 z-50 flex max-h-[min(86dvh,44rem)] w-full min-w-0 flex-col overflow-hidden rounded-t-[22px] bg-tea-900 text-jasmine shadow-[0_-18px_50px_rgb(0_0_0/0.35)] min-[900px]:hidden"
         >
-          <div className="grid shrink-0 grid-cols-[2.2rem_minmax(0,1fr)_2.2rem] items-center px-4 pb-2 pt-2">
+          <div
+            className="grid shrink-0 touch-none select-none grid-cols-[2.2rem_minmax(0,1fr)_2.2rem] items-center px-4 pb-2 pt-2"
+            onPointerDown={(event) => { if (!(event.target instanceof Element && event.target.closest("button"))) sheetDrag.start(event); }}
+          >
             <span className="col-span-3 mb-1 h-1.5 w-10 justify-self-center rounded-full bg-white/30" aria-hidden />
             <span />
             <strong className="truncate text-center text-sm font-semibold">{t("nav.menu")}</strong>
@@ -242,8 +279,9 @@ export default function AppShell() {
               {t("common.signOut")}
             </button>
           </div>
-        </div>
+        </motion.div>
       ) : null}
+      </AnimatePresence>
 
       <CommandDialog open={paletteOpen} onOpenChange={setPaletteOpen}>
         <CommandInput placeholder={t("common.search")} />
@@ -264,7 +302,10 @@ export default function AppShell() {
 
       <main className="min-w-0 pb-20 min-[900px]:pb-10 min-[900px]:pl-64">
         <div className="mx-auto w-full min-w-0 max-w-7xl px-4 py-6 sm:px-6 min-[900px]:px-10 min-[900px]:py-10">
-          <Outlet />
+          {demo ? <DemoBar onLeave={signOut} /> : null}
+          <div key={pathname} className="pallet-page">
+            <Outlet />
+          </div>
         </div>
       </main>
 
@@ -274,28 +315,32 @@ export default function AppShell() {
             key={item.to}
             to={item.to}
             onClick={() => setMenuOpen(false)}
-            className="flex min-w-0 flex-col items-center gap-0.5 px-0.5 py-1.5 text-[10px] font-semibold"
+            className="pallet-press flex min-w-0 flex-col items-center gap-0.5 px-0.5 py-1.5 text-[10px] font-semibold"
           >
             {({ isActive }) => (
               <>
-                <span className={cn("relative grid h-7 w-10 place-items-center rounded-full", isActive && !menuOpen ? "bg-amber text-tea-900" : "text-jasmine/70")}>
-                  <item.icon className="h-5 w-5" aria-hidden />
-                  {item.to === "/conversations" && unread > 0 ? <span className="absolute -right-1 -top-1 rounded-full bg-amber px-1 text-[9px] font-semibold text-tea-900">{unread}</span> : null}
+                <span className={cn("relative grid h-7 w-10 place-items-center rounded-full transition-colors duration-300", isActive && !menuOpen ? "text-tea-900" : "text-jasmine/70")}>
+                  {isActive && !menuOpen ? <motion.span layoutId="tab-glide" transition={GLIDE} className="absolute inset-0 rounded-full bg-amber" aria-hidden /> : null}
+                  <motion.span className="relative" animate={{ scale: isActive && !menuOpen ? 1.08 : 1, y: isActive && !menuOpen ? -0.5 : 0 }} transition={GLIDE}>
+                    <item.icon className="h-5 w-5" aria-hidden />
+                  </motion.span>
+                  {item.to === "/conversations" && unread > 0 ? <span key={unread} className="pallet-pop absolute -right-1 -top-1 rounded-full bg-amber px-1 text-[9px] font-semibold text-tea-900 ring-2 ring-tea-900">{unread}</span> : null}
                 </span>
-                <span className={cn("w-full truncate text-center", isActive && !menuOpen ? "text-amber" : "text-jasmine/70")}>{t(item.labelKey)}</span>
+                <span className={cn("w-full truncate text-center transition-colors duration-300", isActive && !menuOpen ? "text-amber" : "text-jasmine/70")}>{t(item.labelKey)}</span>
               </>
             )}
           </NavLink>
         ))}
         <button
           type="button"
-          className={cn("flex min-w-0 flex-col items-center gap-0.5 px-0.5 py-1.5 text-[10px] font-semibold", menuOpen ? "text-amber" : "text-jasmine/70")}
+          className={cn("pallet-press flex min-w-0 flex-col items-center gap-0.5 px-0.5 py-1.5 text-[10px] font-semibold", menuOpen ? "text-amber" : "text-jasmine/70")}
           aria-label={t("common.openNav")}
           aria-expanded={menuOpen}
           onClick={() => setMenuOpen((open) => !open)}
         >
-          <span className={cn("grid h-7 w-10 place-items-center rounded-full", menuOpen && "bg-amber text-tea-900")}>
-            <MoreHorizontal className="h-5 w-5" aria-hidden />
+          <span className={cn("relative grid h-7 w-10 place-items-center rounded-full transition-colors duration-300", menuOpen && "text-tea-900")}>
+            {menuOpen ? <motion.span layoutId="tab-glide" transition={GLIDE} className="absolute inset-0 rounded-full bg-amber" aria-hidden /> : null}
+            <MoreHorizontal className={cn("relative h-5 w-5 transition-transform duration-300", menuOpen && "rotate-90")} aria-hidden />
           </span>
           <span className="w-full truncate text-center">{t("nav.more")}</span>
         </button>

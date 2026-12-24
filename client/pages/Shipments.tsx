@@ -2,13 +2,16 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useFormik } from "formik";
 import * as Yup from "yup";
+import AnimatedNumber from "@/components/pallet-os/AnimatedNumber";
 import { DataGrid } from "@/components/pallet-os/DataGrid";
 import ErrorNote from "@/components/pallet-os/ErrorNote";
 import FieldError from "@/components/pallet-os/FieldError";
 import RecordSurface from "@/components/pallet-os/RecordSurface";
+import StatusPill from "@/components/pallet-os/StatusPill";
 import { LoadingFrame, StatSkeleton } from "@/components/pallet-os/skeletons";
 import { amberButton, fieldClass, primaryButton } from "@/components/pallet-os/forms";
 import { useListControls } from "@/components/pallet-os/useListControls";
+import { useLiveRefresh } from "@/hooks/use-live-refresh";
 import { formatUsd } from "@/lib/format";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { clearOpsError, fetchPurchases, fetchShipments, savePurchase, type PurchaseRecord, type ShipmentRecord } from "@/store/slices/opsSlice";
@@ -34,6 +37,7 @@ export default function Shipments() {
   useEffect(() => {
     void dispatch(fetchPurchases(buys.query));
   }, [dispatch, buys.query]);
+  useLiveRefresh(() => void dispatch(fetchShipments(receipts.query)));
   const form = useFormik({
     enableReinitialize: true,
     initialValues: selected
@@ -87,13 +91,13 @@ export default function Shipments() {
       <ErrorNote error={error} detail={detail} />
       {purchaseSummary ? (
         <div className="mt-6 grid gap-3 sm:grid-cols-3">
-          <article className="rounded-3xl bg-tea-900 p-5 text-jasmine"><p className="text-xs">{t("shipments.invoiced")}</p><p className="font-display text-3xl">{formatUsd(purchaseSummary.invoicedCents)}</p></article>
-          <article className="rounded-3xl border border-border bg-card p-5"><p className="text-xs text-muted-foreground">{t("shipments.paid")}</p><p className="font-display text-3xl">{formatUsd(purchaseSummary.paidCents)}</p></article>
-          <article className="rounded-3xl border border-border bg-card p-5"><p className="text-xs text-muted-foreground">{t("shipments.outstanding")}</p><p className="font-display text-3xl text-amber-deep">{formatUsd(purchaseSummary.outstandingCents)}</p></article>
+          <article className="rounded-3xl bg-tea-900 p-5 text-jasmine"><p className="text-xs">{t("shipments.invoiced")}</p><p className="font-display text-3xl"><AnimatedNumber value={purchaseSummary.invoicedCents} format={formatUsd} /></p></article>
+          <article className="rounded-3xl border border-border bg-card p-5"><p className="text-xs text-muted-foreground">{t("shipments.paid")}</p><p className="font-display text-3xl"><AnimatedNumber value={purchaseSummary.paidCents} format={formatUsd} /></p></article>
+          <article className="rounded-3xl border border-border bg-card p-5"><p className="text-xs text-muted-foreground">{t("shipments.outstanding")}</p><p className="font-display text-3xl text-amber-deep"><AnimatedNumber value={purchaseSummary.outstandingCents} format={formatUsd} /></p></article>
         </div>
       ) : !seen.purchases ? (
         <LoadingFrame>
-          <StatSkeleton />
+          <StatSkeleton className="mt-6" />
         </LoadingFrame>
       ) : null}
       <h2 className="mt-8 font-display text-2xl">{t("shipments.received")}</h2>
@@ -158,13 +162,13 @@ export default function Shipments() {
           { key: "vendor", label: t("shipments.vendor"), sortable: true, render: (row) => row.vendor },
           { key: "invoiced", label: t("shipments.invoiced"), sortable: true, render: (row) => formatUsd(row.invoicedCents) },
           { key: "paid", label: t("shipments.paid"), sortable: true, render: (row) => formatUsd(row.paidCents) },
-          { key: "status", label: t("grid.status"), render: (row) => t(`shipments.status.${row.status}`) },
+          { key: "status", label: t("grid.status"), render: (row) => <StatusPill key={row.status} status={row.status} label={t(`shipments.status.${row.status}`)} /> },
         ]}
         mobileCard={(row) => (
           <article className="rounded-3xl border border-border bg-card p-5">
             <div className="flex items-start justify-between gap-3">
               <h2 className="font-display text-xl">#{row.series}</h2>
-              <span className="text-sm">{t(`shipments.status.${row.status}`)}</span>
+              <StatusPill key={row.status} status={row.status} label={t(`shipments.status.${row.status}`)} />
             </div>
             <p className="mt-1 text-sm">{row.vendor}</p>
             <p className="text-sm text-muted-foreground">{formatUsd(row.paidCents)} / {formatUsd(row.invoicedCents)}</p>

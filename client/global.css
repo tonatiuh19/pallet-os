@@ -138,25 +138,287 @@
     text-wrap: balance;
   }
 
+  /* Skeleton bone: a soft tint with one light band that crosses it. The band moves by transform only, so phones stay smooth. */
   .pallet-bone {
-    background-image: linear-gradient(100deg, hsl(var(--muted)) 0%, hsl(var(--card)) 42%, hsl(126 36% 88%) 78%, hsl(var(--muted)) 100%);
-    background-size: 220% 100%;
-    animation: pallet-shimmer 1.35s ease-in-out infinite;
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+    background-color: hsl(126 30% 91%);
+    animation: pallet-bone-in 0.5s ease-out backwards;
+  }
+
+  .pallet-bone::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image: linear-gradient(100deg, transparent 12%, rgb(255 255 255 / 0.85) 46%, rgb(245 183 49 / 0.14) 58%, transparent 88%);
+    transform: translateX(-100%);
+    animation: pallet-shimmer 1.7s cubic-bezier(0.45, 0, 0.25, 1) infinite;
+    animation-delay: inherit;
   }
 
   .pallet-bone-tea {
-    background-image: linear-gradient(100deg, rgb(255 255 255 / 0.08) 0%, rgb(255 255 255 / 0.22) 46%, rgb(255 255 255 / 0.08) 100%);
-    background-size: 220% 100%;
-    animation: pallet-shimmer 1.35s ease-in-out infinite;
+    background-color: rgb(255 255 255 / 0.09);
+  }
+
+  .pallet-bone-tea::after {
+    background-image: linear-gradient(100deg, transparent 12%, rgb(255 255 255 / 0.2) 46%, rgb(245 183 49 / 0.16) 58%, transparent 88%);
+  }
+
+  /* Entrances. `backwards` leaves no transform behind, so fixed children keep working. */
+  .pallet-rise,
+  .pallet-page > section > *,
+  .pallet-page > div > *,
+  .pallet-cascade > *,
+  .pallet-cascade > form > * {
+    animation: pallet-rise 0.55s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation-delay: calc(var(--i, 0) * 45ms);
+  }
+
+  .pallet-page > section > :nth-child(2),
+  .pallet-page > div > :nth-child(2),
+  .pallet-cascade > :nth-child(2),
+  .pallet-cascade > form > :nth-child(2) { --i: 1; }
+  .pallet-page > section > :nth-child(3),
+  .pallet-page > div > :nth-child(3),
+  .pallet-cascade > :nth-child(3),
+  .pallet-cascade > form > :nth-child(3) { --i: 2; }
+  .pallet-page > section > :nth-child(4),
+  .pallet-page > div > :nth-child(4),
+  .pallet-cascade > :nth-child(4),
+  .pallet-cascade > form > :nth-child(4) { --i: 3; }
+  .pallet-page > section > :nth-child(5),
+  .pallet-page > div > :nth-child(5),
+  .pallet-cascade > :nth-child(5),
+  .pallet-cascade > form > :nth-child(5) { --i: 4; }
+  .pallet-page > section > :nth-child(n + 6),
+  .pallet-page > div > :nth-child(n + 6),
+  .pallet-cascade > :nth-child(n + 6),
+  .pallet-cascade > form > :nth-child(n + 6) { --i: 5; }
+
+  .pallet-pop {
+    animation: pallet-pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+  }
+
+  /* A row that just arrived: rises in, then the amber wash fades. */
+  .pallet-fresh {
+    animation:
+      pallet-rise 0.55s cubic-bezier(0.22, 1, 0.36, 1) backwards,
+      pallet-fresh 2.4s ease-out;
+  }
+
+  .pallet-bubble-in {
+    transform-origin: bottom left;
+    animation: pallet-bubble 0.42s cubic-bezier(0.34, 1.4, 0.64, 1) backwards;
+  }
+
+  .pallet-bubble-out {
+    transform-origin: bottom right;
+    animation: pallet-bubble 0.42s cubic-bezier(0.34, 1.4, 0.64, 1) backwards;
+  }
+
+  .pallet-shake {
+    animation: pallet-shake 0.4s ease-in-out;
+  }
+
+  /* Bars fill from the left on first paint. Later changes use the transition. */
+  .pallet-grow {
+    animation: pallet-grow 0.9s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+
+  .pallet-press {
+    transition:
+      transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 0.25s ease,
+      background-color 0.2s ease,
+      border-color 0.2s ease,
+      color 0.2s ease,
+      filter 0.2s ease,
+      opacity 0.2s ease;
+  }
+
+  .pallet-press:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+
+  .pallet-card,
+  .pallet-tap > article {
+    transition:
+      transform 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 0.3s ease,
+      border-color 0.3s ease;
+  }
+
+  .pallet-card:active,
+  .pallet-tap > article:active {
+    transform: scale(0.985);
+  }
+
+  @media (hover: hover) {
+    .pallet-card:hover,
+    .pallet-tap > article:hover {
+      transform: translateY(-3px);
+      border-color: rgb(47 138 76 / 0.45);
+      box-shadow: 0 14px 34px -14px rgb(15 61 36 / 0.28);
+    }
+  }
+
+  .pallet-no-scrollbar {
+    scrollbar-width: none;
+  }
+
+  .pallet-no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* Dialog, side panel and bottom sheet. Radix waits for the closed animation before it unmounts. */
+  .pallet-overlay[data-state="open"] {
+    animation: pallet-fade 0.28s ease-out;
+  }
+
+  .pallet-overlay[data-state="closed"] {
+    animation: pallet-fade 0.2s ease-in reverse forwards;
+  }
+
+  .pallet-surface[data-surface="dialog"][data-state="open"] {
+    animation: pallet-dialog 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .pallet-surface[data-surface="dialog"][data-state="closed"] {
+    animation: pallet-dialog-out 0.18s ease-in forwards;
+  }
+
+  .pallet-surface[data-surface="panel"][data-state="open"] {
+    animation: pallet-panel 0.45s cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  .pallet-surface[data-surface="panel"][data-state="closed"] {
+    animation: pallet-panel-out 0.26s cubic-bezier(0.4, 0, 1, 1) forwards;
+  }
+
+  .pallet-surface[data-surface="sheet"][data-state="open"] {
+    animation: pallet-sheet 0.48s cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  .pallet-surface[data-surface="sheet"][data-state="closed"] {
+    animation: pallet-sheet-out 0.26s cubic-bezier(0.4, 0, 1, 1) forwards;
+  }
+}
+
+@layer base {
+  button,
+  a,
+  [role="button"] {
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
   }
 }
 
 @keyframes pallet-shimmer {
-  0% {
-    background-position: 120% 0;
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes pallet-bone-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes pallet-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+@keyframes pallet-grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes pallet-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+}
+
+@keyframes pallet-bubble {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.88);
+  }
+}
+
+@keyframes pallet-shake {
+  20%,
+  60% {
+    transform: translateX(-5px);
+  }
+  40%,
+  80% {
+    transform: translateX(5px);
+  }
+}
+
+@keyframes pallet-fresh {
+  0%,
+  35% {
+    background-color: rgb(245 183 49 / 0.28);
+    box-shadow: 0 0 0 2px rgb(245 183 49 / 0.55);
   }
   100% {
-    background-position: -120% 0;
+    box-shadow: 0 0 0 2px rgb(245 183 49 / 0);
+  }
+}
+
+@keyframes pallet-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes pallet-dialog {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.95);
+  }
+}
+
+@keyframes pallet-dialog-out {
+  to {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+@keyframes pallet-panel {
+  from {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes pallet-panel-out {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes pallet-sheet {
+  from {
+    transform: translateY(calc(100% + 6rem));
+  }
+}
+
+@keyframes pallet-sheet-out {
+  from {
+    transform: translateY(var(--drag, 0px));
+  }
+  to {
+    transform: translateY(calc(100% + 6rem));
   }
 }
 
@@ -165,6 +427,8 @@
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
 }

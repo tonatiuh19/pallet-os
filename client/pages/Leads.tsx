@@ -6,8 +6,10 @@ import { DataGrid } from "@/components/pallet-os/DataGrid";
 import ErrorNote from "@/components/pallet-os/ErrorNote";
 import FieldError from "@/components/pallet-os/FieldError";
 import RecordSurface from "@/components/pallet-os/RecordSurface";
+import StatusPill from "@/components/pallet-os/StatusPill";
 import { amberButton, fieldClass, primaryButton } from "@/components/pallet-os/forms";
 import { useListControls } from "@/components/pallet-os/useListControls";
+import { useLiveRefresh } from "@/hooks/use-live-refresh";
 import { useCan } from "@/hooks/use-can";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { clearOpsError, convertLead, fetchCustomers, saveCustomer, type CustomerRecord } from "@/store/slices/opsSlice";
@@ -27,6 +29,7 @@ export default function Leads() {
     void dispatch(fetchCustomers({ kind: "lead", ...list.query }));
   }, [dispatch, list.query]);
   const refresh = () => void dispatch(fetchCustomers({ kind: "lead", ...list.query }));
+  useLiveRefresh(refresh);
   const form = useFormik({
     enableReinitialize: true,
     initialValues: selected
@@ -96,13 +99,16 @@ export default function Leads() {
         columns={[
           { key: "name", label: t("shop.name"), sortable: true, render: (row) => row.name },
           { key: "company", label: t("shop.company"), sortable: true, render: (row) => row.company || "" },
-          { key: "status", label: t("grid.status"), render: (row) => (row.leadStatus ? t(`leads.status.${row.leadStatus}`) : "") },
+          { key: "status", label: t("grid.status"), render: (row) => (row.leadStatus ? <StatusPill key={row.leadStatus} status={row.leadStatus} label={t(`leads.status.${row.leadStatus}`)} /> : "") },
           { key: "source", label: t("leads.source"), render: (row) => row.source || "" },
         ]}
         mobileCard={(row) => (
           <article className="rounded-3xl border border-border bg-card p-5">
-            <h2 className="font-display text-xl">{row.name}</h2>
-            <p className="text-sm text-muted-foreground">{[row.company, row.leadStatus ? t(`leads.status.${row.leadStatus}`) : "", row.source].filter(Boolean).join(" · ")}</p>
+            <div className="flex items-start justify-between gap-3">
+              <h2 className="min-w-0 font-display text-xl">{row.name}</h2>
+              {row.leadStatus ? <StatusPill key={row.leadStatus} status={row.leadStatus} label={t(`leads.status.${row.leadStatus}`)} /> : null}
+            </div>
+            <p className="mt-1 text-sm text-muted-foreground">{[row.company, row.source].filter(Boolean).join(" · ")}</p>
           </article>
         )}
       />

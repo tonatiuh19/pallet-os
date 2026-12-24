@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { animate, motion, MotionConfig, useInView, useMotionValue, useTransform } from "framer-motion";
+import { animate, AnimatePresence, motion, MotionConfig, useInView, useMotionValue, useReducedMotion, useScroll, useSpring, useTransform } from "framer-motion";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
@@ -8,6 +8,7 @@ import {
   Handshake,
   MessagesSquare,
   PackageCheck,
+  Play,
   Receipt,
   ShoppingBag,
   Sparkles,
@@ -17,6 +18,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import DemoButton from "@/components/pallet-os/DemoButton";
 import LanguageToggle from "@/components/pallet-os/LanguageToggle";
 import { buttonVariants } from "@/components/ui/button";
 import { PalletStack } from "@/components/pallet-os/PalletStack";
@@ -60,6 +62,104 @@ const MODULES: { icon: LucideIcon; titleKey: string; bodyKey: string; to: string
   { icon: Handshake, titleKey: "landing.moduleSubsTitle", bodyKey: "landing.moduleSubsBody", to: "/subcontractors" },
   { icon: MessagesSquare, titleKey: "landing.moduleInboxTitle", bodyKey: "landing.moduleInboxBody", to: "/conversations" },
 ];
+
+const LOOP = [
+  { icon: ShoppingBag, titleKey: "orders.status.awaiting_payment", tone: "bg-amber text-tea-900" },
+  { icon: Receipt, titleKey: "orders.status.paid", tone: "bg-tea-500 text-jasmine" },
+  { icon: Truck, titleKey: "orders.status.picked_up", tone: "bg-ice text-tea-900" },
+  { icon: PackageCheck, titleKey: "orders.status.delivered", tone: "bg-jasmine text-tea-900" },
+] as const;
+
+/** One order travelling through its four steps, on a loop. It holds still for reduced motion and off screen. */
+function OrderLoop() {
+  const { t } = useTranslation();
+  const ref = useRef<HTMLDivElement>(null);
+  const visible = useInView(ref);
+  const reduced = useReducedMotion();
+  const [step, setStep] = useState(0);
+  useEffect(() => {
+    if (!visible || reduced) return;
+    const id = window.setInterval(() => setStep((current) => (current + 1) % LOOP.length), 1900);
+    return () => window.clearInterval(id);
+  }, [reduced, visible]);
+  const current = LOOP[step];
+  return (
+    <div ref={ref} className="mt-8" aria-hidden>
+      <div className="relative h-10">
+        <span className="absolute inset-x-5 top-1/2 h-1 -translate-y-1/2 overflow-hidden rounded-full bg-white/10">
+          <motion.span className="block h-full origin-left rounded-full bg-amber" animate={{ scaleX: step / (LOOP.length - 1) }} transition={{ type: "spring", stiffness: 120, damping: 22 }} />
+        </span>
+        <div className="relative flex justify-between">
+          {LOOP.map((item, index) => (
+            <motion.span
+              key={item.titleKey}
+              className={cn("grid h-10 w-10 place-items-center rounded-full transition-colors duration-500", index <= step ? item.tone : "bg-tea-700 text-jasmine/50")}
+              animate={{ scale: index === step ? 1.18 : 1 }}
+              transition={{ type: "spring", stiffness: 380, damping: 16 }}
+            >
+              <item.icon className="h-4 w-4" />
+            </motion.span>
+          ))}
+        </div>
+      </div>
+      <div className="relative mt-5 h-6 overflow-hidden text-sm">
+        <AnimatePresence mode="popLayout" initial={false}>
+          <motion.p
+            key={current.titleKey}
+            className="flex items-center justify-between"
+            initial={{ y: 22, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: -22, opacity: 0 }}
+            transition={{ type: "spring", stiffness: 340, damping: 30 }}
+          >
+            <span className="font-mono text-jasmine/60">PO-1042</span>
+            <span className="font-semibold text-amber">{t(current.titleKey)}</span>
+          </motion.p>
+        </AnimatePresence>
+      </div>
+    </div>
+  );
+}
+
+/** Thin amber line under the header that follows the scroll. */
+function ScrollLine() {
+  const { scrollYProgress } = useScroll();
+  const scaleX = useSpring(scrollYProgress, { stiffness: 160, damping: 30, restDelta: 0.001 });
+  return <motion.span aria-hidden style={{ scaleX }} className="fixed inset-x-0 top-0 z-40 h-0.5 origin-left bg-amber" />;
+}
+
+/** On a phone the demo stays one thumb away once the hero has scrolled off. */
+function MobileDemoDock() {
+  const { t } = useTranslation();
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const onScroll = () => {
+      const end = document.documentElement.scrollHeight - window.innerHeight - 260;
+      setShown(window.scrollY > window.innerHeight * 0.9 && window.scrollY < end);
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+  return (
+    <AnimatePresence>
+      {shown ? (
+        <motion.div
+          className="fixed inset-x-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-30 sm:hidden"
+          initial={{ y: 90, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          exit={{ y: 90, opacity: 0 }}
+          transition={{ type: "spring", stiffness: 340, damping: 30 }}
+        >
+          <DemoButton className="pallet-press flex h-14 w-full items-center justify-center gap-2 rounded-full bg-tea-900 text-base font-semibold text-jasmine shadow-2xl shadow-tea-900/40">
+            <Play className="h-4 w-4 fill-amber text-amber" aria-hidden />
+            {t("demo.try")}
+          </DemoButton>
+        </motion.div>
+      ) : null}
+    </AnimatePresence>
+  );
+}
 
 function CountUp({ to }: { to: number }) {
   const ref = useRef<HTMLParagraphElement>(null);
@@ -167,9 +267,13 @@ function Hero() {
             {t("landing.heroBody")}
           </p>
           <div className="mt-10 flex flex-wrap gap-3">
+            <DemoButton className={cn(buttonVariants(), "pallet-press group h-12 w-full gap-2 rounded-full bg-amber px-7 text-base text-tea-900 shadow-lg shadow-amber/25 hover:bg-amber/90 sm:w-auto")}>
+              <Play className="h-4 w-4 fill-current" aria-hidden />
+              {t("demo.try")}
+            </DemoButton>
             <Link
               to="/login"
-              className={cn(buttonVariants(), "h-12 gap-2 rounded-full bg-amber px-7 text-base text-tea-900 shadow-lg shadow-amber/25 hover:bg-amber/90")}
+              className={cn(buttonVariants({ variant: "outline" }), "pallet-press h-12 gap-2 rounded-full border-tea-700/30 px-7 text-base text-tea-900 hover:bg-tea-50 hover:text-tea-900")}
             >
               {t("landing.open")}
               <ArrowRight className="h-4 w-4" aria-hidden />
@@ -181,6 +285,7 @@ function Hero() {
               {t("landing.shop")}
             </Link>
           </div>
+          <p className="mt-4 text-sm text-muted-foreground">{t("demo.none")}</p>
           <dl className="mt-14 grid max-w-lg grid-cols-3 gap-6 border-t border-tea-700/15 pt-8">
             <div>
               <dt className="text-xs uppercase tracking-wider text-muted-foreground">{t("landing.statLedger")}</dt>
@@ -230,7 +335,8 @@ function Hero() {
               />
             </div>
           </div>
-          <p className="mt-8 border-t border-white/10 pt-6 font-mono text-sm text-jasmine/80">
+          <OrderLoop />
+          <p className="mt-6 border-t border-white/10 pt-6 font-mono text-sm text-jasmine/80">
             {t("landing.floorEvent")}
           </p>
         </motion.div>
@@ -433,6 +539,10 @@ function ClosingCta() {
           <h2 className="mx-auto mt-6 max-w-2xl font-display text-5xl leading-tight">{t("landing.ctaTitle")}</h2>
           <p className="mx-auto mt-5 max-w-xl text-jasmine/75">{t("landing.ctaBody")}</p>
           <div className="mt-10 flex flex-wrap justify-center gap-3">
+            <DemoButton className={cn(buttonVariants(), "pallet-press h-12 gap-2 rounded-full bg-jasmine px-7 text-base text-tea-900 hover:bg-white")}>
+              <Play className="h-4 w-4 fill-current" aria-hidden />
+              {t("demo.try")}
+            </DemoButton>
             <Link
               to="/login"
               className={cn(buttonVariants(), "h-12 gap-2 rounded-full bg-amber px-7 text-base text-tea-900 hover:bg-amber/90")}
@@ -496,6 +606,7 @@ export default function Landing() {
   return (
     <MotionConfig reducedMotion="user">
       <div className="min-h-screen bg-background text-foreground">
+        <ScrollLine />
         <Header />
         <main>
           <Hero />
@@ -506,6 +617,7 @@ export default function Landing() {
           <ClosingCta />
         </main>
         <Footer />
+        <MobileDemoDock />
       </div>
     </MotionConfig>
   );

@@ -32,9 +32,32 @@ paths:
           description: User session
         "400":
           description: auth.invalidCode or auth.tooManyAttempts
+  /api/auth/demo:
+    post:
+      summary: Open a private demo desk with sample data and sign the visitor in
+      description: >-
+        Body { language: en | es }. Creates a throwaway tenant that expires after 24 hours. A visitor already in a
+        demo gets the same desk back. Demo desks never send email, SMS or calls, and cannot upload files or invite
+        teammates (403 demo.unavailable). Expired demos are purged when the next one opens.
+      responses:
+        "200":
+          description: The demo this session already has
+        "201":
+          description: User session. user.demo.expiresAt is set only for demo desks.
+        "409":
+          description: demo.signedIn when the request carries a real member's session
+        "429":
+          description: demo.busy when too many demos are open, or too many from one address
+  /api/demo/pulse:
+    post:
+      summary: Play the next simulated event in the caller's demo desk
+      description: Order, message, payment, pickup, lead, delivery or inbound shipment, written as real rows in the demo tenant only. event is null when the script is over.
+      responses:
+        "403":
+          description: auth.forbidden outside a demo desk
   /api/auth/logout:
     post:
-      summary: Revoke the server session and clear the cookie
+      summary: Revoke the server session and clear the cookie. Signing out of a demo ends it.
   /api/auth/me:
     get:
       summary: Current member. Refreshes the session cookie, and renews it inside the last 15 days.

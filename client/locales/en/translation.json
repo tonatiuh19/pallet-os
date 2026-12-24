@@ -99,7 +99,14 @@
     "lede": "Sellable pallets are whole pallets only. The next invoice continues the wholesale series.",
     "nextInvoice": "Next invoice",
     "openOrders": "Open orders",
-    "reorder": "Below a full run"
+    "reorder": "Below a full run",
+    "recent": "Latest orders",
+    "seeOrders": "All orders",
+    "floor": "On the floor",
+    "seeFloor": "Inventory",
+    "palletsShort_one": "{{count}} pallet",
+    "palletsShort_other": "{{count}} pallets",
+    "noOrders": "No orders yet."
   },
   "inventory": {
     "title": "Inventory",
@@ -544,5 +551,44 @@
     "otherTenant": "That person already belongs to another company.",
     "invalidRole": "Choose owner, admin, warehouse, or sales.",
     "lastOwner": "The company needs at least one owner."
+  },
+  "demo": {
+    "badge": "Live demo",
+    "paused": "Demo paused",
+    "open": "Open the demo activity",
+    "title": "Live demo",
+    "waiting": "Sample data. The next event is on its way.",
+    "body_one": "This desk is yours alone and full of sample data. Change anything. Texts, calls and emails are simulated and never leave. It closes in {{count}} hour.",
+    "body_other": "This desk is yours alone and full of sample data. Change anything. Texts, calls and emails are simulated and never leave. It closes in {{count}} hours.",
+    "shop": "Place an order as a customer",
+    "shopHint": "Opens this company's shop. Your order lands here.",
+    "pause": "Pause",
+    "resume": "Resume",
+    "leave": "Leave demo",
+    "activity": "Activity",
+    "event": {
+      "order_one": "{{name}} ordered {{count}} pallet",
+      "order_other": "{{name}} ordered {{count}} pallets",
+      "paid": "{{name}} paid. The invoice is out.",
+      "picked_up": "{{name}}: the carrier picked up the order",
+      "delivered": "{{name}}: the order was delivered",
+      "message": "New message from {{name}}",
+      "shipment_one": "{{count}} pallet of {{name}} arrived at the dock",
+      "shipment_other": "{{count}} pallets of {{name}} arrived at the dock",
+      "lead": "New lead: {{name}}"
+    },
+    "try": "Try the live demo",
+    "cardTitle": "Just looking?",
+    "cardBody": "Open a working desk with sample data. No email, no code.",
+    "none": "No sign-up. A private desk, ready in seconds.",
+    "launchTitle": "Setting up your floor",
+    "launch1": "Stacking the pallets",
+    "launch2": "Opening the books",
+    "launch3": "Calling the carriers",
+    "launch4": "Waking up the inbox",
+    "line": "Demo line: texts and calls are simulated and never leave this desk.",
+    "unavailable": "That is turned off in the demo.",
+    "busy": "Every demo desk is taken right now. Try again in a few minutes.",
+    "signedIn": "You are signed in to your own company. Sign out first to open the demo."
   }
 }

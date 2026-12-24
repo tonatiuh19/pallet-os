@@ -2,13 +2,16 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useFormik } from "formik";
 import * as Yup from "yup";
+import AnimatedNumber from "@/components/pallet-os/AnimatedNumber";
 import ErrorNote from "@/components/pallet-os/ErrorNote";
 import RecordSurface from "@/components/pallet-os/RecordSurface";
 import { CardSkeleton, LoadingFrame } from "@/components/pallet-os/skeletons";
 import { amberButton, fieldClass, primaryButton } from "@/components/pallet-os/forms";
+import { useLiveRefresh } from "@/hooks/use-live-refresh";
 import { formatCount, formatUsd } from "@/lib/format";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { countStock, createProduct, fetchInventory, receiveStock, updateProduct, type StockProduct } from "@/store/slices/opsSlice";
+import { cn } from "@/lib/utils";
 import { useCan } from "@/hooks/use-can";
 
 function dollars(cents: number) {
@@ -31,6 +34,7 @@ export default function Inventory() {
   useEffect(() => {
     void dispatch(fetchInventory());
   }, [dispatch]);
+  useLiveRefresh(() => void dispatch(fetchInventory()));
 
   const skuForm = useFormik({
     initialValues: { sku: "", name: "", sizeLabel: "", invoiceLabel: "", bottlesPerCase: 1, casesPerPallet: 1, price: "", reorderCases: 0, websiteListed: true },
@@ -110,8 +114,8 @@ export default function Inventory() {
           <h1 className="font-display text-4xl text-tea-900">{t("inventory.title")}</h1>
           <p className="mt-2 max-w-2xl text-muted-foreground">{t("inventory.lede")}</p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          {can("manageProducts") ? <button className={amberButton} type="button" onClick={() => setMode("sku")}>{t("inventory.newSku")}</button> : null}
+        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
+          {can("manageProducts") ? <button className={`${amberButton} col-span-2`} type="button" onClick={() => setMode("sku")}>{t("inventory.newSku")}</button> : null}
           {can("moveStock") ? <button className={primaryButton} type="button" onClick={() => setMode("receive")}>{t("inventory.receive")}</button> : null}
           {can("moveStock") ? <button className={primaryButton} type="button" onClick={() => setMode("count")}>{t("inventory.count")}</button> : null}
         </div>
@@ -169,22 +173,22 @@ export default function Inventory() {
       </RecordSurface>
       {loading ? (
         <LoadingFrame>
-          <CardSkeleton />
+          <CardSkeleton count={4} figures={4} />
         </LoadingFrame>
       ) : (
         <div className="mt-6 grid gap-4 lg:grid-cols-2">
-          {products.map((product) => (
-            <button key={product.sku} type="button" className="min-w-0 rounded-3xl border border-border bg-card p-6 text-left" onClick={() => setSelected(product)}>
+          {products.map((product, index) => (
+            <button key={product.sku} type="button" className="pallet-rise pallet-card min-w-0 rounded-3xl border border-border bg-card p-6 text-left" style={{ animationDelay: `${index * 60}ms` }} onClick={() => setSelected(product)}>
               <p className="font-mono text-xs text-tea-700">{product.sku}</p>
               <h2 className="font-display text-2xl">{product.sizeLabel}</h2>
               <dl className="mt-4 grid grid-cols-2 gap-4">
                 <div>
                   <dt className="text-xs text-muted-foreground">{t("inventory.onHand")}</dt>
-                  <dd className="text-xl font-semibold tabular-nums">{formatCount(product.casesOnHand)}</dd>
+                  <dd className="text-xl font-semibold tabular-nums"><AnimatedNumber value={product.casesOnHand} /></dd>
                 </div>
                 <div>
                   <dt className="text-xs text-muted-foreground">{t("inventory.sellable")}</dt>
-                  <dd className="font-display text-3xl">{formatCount(product.sellablePallets)}</dd>
+                  <dd className="font-display text-3xl"><AnimatedNumber value={product.sellablePallets} /></dd>
                 </div>
                 <div>
                   <dt className="text-xs text-muted-foreground">{t("inventory.loose")}</dt>
@@ -196,6 +200,13 @@ export default function Inventory() {
                   <dd>{product.pricePerCaseCents == null ? t("shop.priceNeeded") : formatUsd(product.pricePerCaseCents)}</dd>
                 </div>
               </dl>
+              {/* How far the loose cases are from the next full pallet. */}
+              <span className="mt-5 block h-2 overflow-hidden rounded-full bg-tea-50" aria-hidden>
+                <span
+                  className={cn("pallet-grow block h-full origin-left rounded-full transition-transform duration-1000 ease-out", product.belowReorder ? "bg-amber" : "bg-tea-500")}
+                  style={{ transform: `scaleX(${product.casesPerPallet ? product.looseCases / product.casesPerPallet : 0})`, animationDelay: `${200 + index * 70}ms` }}
+                />
+              </span>
             </button>
           ))}
         </div>

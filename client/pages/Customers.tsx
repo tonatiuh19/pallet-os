@@ -8,6 +8,7 @@ import FieldError from "@/components/pallet-os/FieldError";
 import RecordSurface from "@/components/pallet-os/RecordSurface";
 import { amberButton, fieldClass, primaryButton } from "@/components/pallet-os/forms";
 import { useListControls } from "@/components/pallet-os/useListControls";
+import { useLiveRefresh } from "@/hooks/use-live-refresh";
 import { useCan } from "@/hooks/use-can";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { clearOpsError, fetchCustomers, saveCustomer, type CustomerRecord } from "@/store/slices/opsSlice";
@@ -39,6 +40,7 @@ export default function Customers() {
   useEffect(() => {
     void dispatch(fetchCustomers({ kind: "account", ...list.query }));
   }, [dispatch, list.query]);
+  useLiveRefresh(() => void dispatch(fetchCustomers({ kind: "account", ...list.query })));
 
   const form = useFormik({
     enableReinitialize: true,

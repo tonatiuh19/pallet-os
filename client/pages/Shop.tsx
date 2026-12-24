@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import { Check } from "lucide-react";
 import { useFormik } from "formik";
 import * as Yup from "yup";
+import AnimatedNumber from "@/components/pallet-os/AnimatedNumber";
 import LanguageToggle from "@/components/pallet-os/LanguageToggle";
 import { ShopSkeleton } from "@/components/pallet-os/skeletons";
 import ErrorNote from "@/components/pallet-os/ErrorNote";
 import { amberButton, fieldClass, primaryButton } from "@/components/pallet-os/forms";
+import { cn } from "@/lib/utils";
 import { formatUsd } from "@/lib/format";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { checkout, fetchCatalog } from "@/store/slices/opsSlice";
@@ -100,17 +103,17 @@ export default function Shop() {
       <main className="mx-auto min-w-0 max-w-6xl px-4 py-8 sm:px-8">
         {loading ? <ShopSkeleton /> : (
         <div className="grid gap-8 lg:grid-cols-[1.1fr_0.9fr]">
-        <section className="min-w-0">
+        <section className="pallet-cascade min-w-0">
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-tea-700">
             {catalog?.tenantName ? t("shop.eyebrow", { name: catalog.tenantName }) : t("shop.title")}
           </p>
           <h1 className="mt-2 font-display text-4xl text-tea-900 sm:text-5xl">{t("shop.title")}</h1>
           <p className="mt-3 max-w-xl text-muted-foreground">{t("shop.lede")}</p>
           <div className="mt-8 grid gap-4">
-            {(catalog?.products || []).map((product) => {
+            {(catalog?.products || []).map((product, index) => {
               const count = qty[product.sku] || 0;
               return (
-                <article key={product.sku} className="min-w-0 rounded-3xl border border-border bg-card p-5">
+                <article key={product.sku} className={cn("pallet-rise min-w-0 rounded-3xl border bg-card p-5 transition-[border-color,box-shadow] duration-300", count ? "border-amber shadow-lg shadow-amber/15" : "border-border")} style={{ animationDelay: `${index * 60}ms` }}>
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0">
                       <p className="font-mono text-xs text-tea-700">{product.sku}</p>
@@ -127,11 +130,11 @@ export default function Shop() {
                       ) : null}
                     </div>
                     <div className="flex items-center gap-2">
-                      <button type="button" className="h-11 w-11 rounded-full border border-border" onClick={() => setQty((q) => ({ ...q, [product.sku]: Math.max(0, count - 1) }))} aria-label="-">-</button>
-                      <span className="w-8 text-center font-display text-2xl tabular-nums">{count}</span>
+                      <button type="button" className="pallet-press h-11 w-11 rounded-full border border-border hover:bg-tea-50" onClick={() => setQty((q) => ({ ...q, [product.sku]: Math.max(0, count - 1) }))} aria-label="-">-</button>
+                      <span key={count} className="pallet-pop w-8 text-center font-display text-2xl tabular-nums">{count}</span>
                       <button
                         type="button"
-                        className="h-11 w-11 rounded-full bg-tea-900 text-jasmine disabled:opacity-40"
+                        className="pallet-press h-11 w-11 rounded-full bg-tea-900 text-jasmine disabled:opacity-40"
                         disabled={!product.orderable || count >= product.sellablePallets}
                         onClick={() => setQty((q) => ({ ...q, [product.sku]: count + 1 }))}
                         aria-label="+"
@@ -145,9 +148,12 @@ export default function Shop() {
             })}
           </div>
         </section>
-        <form className="min-w-0 space-y-3 rounded-3xl border border-border bg-card p-5" onSubmit={form.handleSubmit}>
+        <form className="pallet-rise min-w-0 space-y-3 self-start rounded-3xl border border-border bg-card p-5" onSubmit={form.handleSubmit}>
           <h2 className="font-display text-2xl text-tea-900">{t("shop.checkout")}</h2>
-          {held ? <p className="rounded-2xl bg-tea-50 p-4 text-sm text-tea-900">{t("shop.held", { ref: held })}</p> : null}
+          {held ? <p className="pallet-pop flex items-start gap-3 rounded-2xl bg-tea-50 p-4 text-sm text-tea-900">
+              <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-tea-900 text-amber"><Check className="h-4 w-4" aria-hidden /></span>
+              <span>{t("shop.held", { ref: held })}</span>
+            </p> : null}
           <ErrorNote error={error} detail={detail} />
           {(
             [
@@ -184,7 +190,7 @@ export default function Shop() {
             <span className="text-sm text-muted-foreground">
               {t("shop.subtotal")} · {t("shop.subtotalHint", { pallets: palletCount })}
             </span>
-            <span className="font-display text-2xl tabular-nums text-tea-900">{formatUsd(subtotalCents)}</span>
+            <span className="font-display text-2xl tabular-nums text-tea-900"><AnimatedNumber value={subtotalCents} format={formatUsd} /></span>
           </div>
           <button className={primaryButton} type="submit" disabled={saving || lines.length === 0}>
             {t("shop.place")}

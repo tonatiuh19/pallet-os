@@ -99,7 +99,14 @@
     "lede": "Solo se venden tarimas completas. La siguiente factura continúa la serie de mayoreo.",
     "nextInvoice": "Siguiente factura",
     "openOrders": "Pedidos abiertos",
-    "reorder": "Bajo una corrida completa"
+    "reorder": "Bajo una corrida completa",
+    "recent": "Últimos pedidos",
+    "seeOrders": "Todos los pedidos",
+    "floor": "En el piso",
+    "seeFloor": "Inventario",
+    "palletsShort_one": "{{count}} tarima",
+    "palletsShort_other": "{{count}} tarimas",
+    "noOrders": "Todavía no hay pedidos."
   },
   "inventory": {
     "title": "Inventario",
@@ -544,5 +551,44 @@
     "otherTenant": "Esa persona ya pertenece a otra empresa.",
     "invalidRole": "Elige owner, admin, bodega o ventas.",
     "lastOwner": "La empresa necesita al menos un dueño."
+  },
+  "demo": {
+    "badge": "Demo en vivo",
+    "paused": "Demo en pausa",
+    "open": "Abrir la actividad de la demo",
+    "title": "Demo en vivo",
+    "waiting": "Datos de ejemplo. El próximo evento viene en camino.",
+    "body_one": "Este escritorio es solo suyo y tiene datos de ejemplo. Cambie lo que quiera. Los mensajes, llamadas y correos son simulados y nunca salen. Se cierra en {{count}} hora.",
+    "body_other": "Este escritorio es solo suyo y tiene datos de ejemplo. Cambie lo que quiera. Los mensajes, llamadas y correos son simulados y nunca salen. Se cierra en {{count}} horas.",
+    "shop": "Haga un pedido como cliente",
+    "shopHint": "Abre la tienda de esta empresa. Su pedido llega aquí.",
+    "pause": "Pausar",
+    "resume": "Reanudar",
+    "leave": "Salir de la demo",
+    "activity": "Actividad",
+    "event": {
+      "order_one": "{{name}} pidió {{count}} tarima",
+      "order_other": "{{name}} pidió {{count}} tarimas",
+      "paid": "{{name}} pagó. La factura ya salió.",
+      "picked_up": "{{name}}: el transportista recogió el pedido",
+      "delivered": "{{name}}: el pedido fue entregado",
+      "message": "Mensaje nuevo de {{name}}",
+      "shipment_one": "Llegó {{count}} tarima de {{name}} al andén",
+      "shipment_other": "Llegaron {{count}} tarimas de {{name}} al andén",
+      "lead": "Prospecto nuevo: {{name}}"
+    },
+    "try": "Pruebe la demo en vivo",
+    "cardTitle": "¿Solo quiere ver?",
+    "cardBody": "Abra un escritorio funcionando con datos de ejemplo. Sin correo ni código.",
+    "none": "Sin registro. Un escritorio privado, listo en segundos.",
+    "launchTitle": "Preparando su almacén",
+    "launch1": "Apilando las tarimas",
+    "launch2": "Abriendo los libros",
+    "launch3": "Llamando a los transportistas",
+    "launch4": "Despertando la bandeja",
+    "line": "Línea de demo: los mensajes y llamadas son simulados y nunca salen de este escritorio.",
+    "unavailable": "Eso está apagado en la demo.",
+    "busy": "Todos los escritorios de demo están ocupados. Intente de nuevo en unos minutos.",
+    "signedIn": "Ya inició sesión en su propia empresa. Cierre sesión para abrir la demo."
   }
 }

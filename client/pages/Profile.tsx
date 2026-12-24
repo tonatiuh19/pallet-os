@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useFormik } from "formik";
 import * as Yup from "yup";
 import { Camera, Loader2 } from "lucide-react";
+import Avatar from "@/components/pallet-os/Avatar";
 import AvatarCropModal from "@/components/pallet-os/AvatarCropModal";
 import ErrorNote from "@/components/pallet-os/ErrorNote";
 import { fieldClass, primaryButton } from "@/components/pallet-os/forms";
@@ -61,10 +62,11 @@ export default function Profile() {
       <h1 className="font-display text-4xl text-tea-900">{t("profile.title")}</h1>
       <p className="mt-2 text-muted-foreground">{t("profile.lede")}</p>
       {cropSrc ? null : <ErrorNote error={error} />}
-      {saved ? <p className="mt-3 text-sm text-tea-700">{t("profile.saved")}</p> : null}
+      {saved ? <p className="pallet-pop mt-3 text-sm font-semibold text-tea-700">{t("profile.saved")}</p> : null}
       <div className="mt-6 flex flex-wrap items-center gap-4 rounded-3xl border border-border bg-card p-5">
-        <span className="inline-flex h-20 w-20 items-center justify-center overflow-hidden rounded-full bg-tea-900 text-xl text-jasmine">
-          {user.avatarUrl ? <img src={user.avatarUrl} alt="" className="h-full w-full object-cover" /> : initials}
+        <span className="relative">
+          <Avatar src={user.avatarUrl} initials={initials} className="h-20 w-20 bg-tea-900 text-xl text-jasmine" />
+          {avatarBusy ? <span className="pallet-bone pallet-bone-tea !absolute inset-0 rounded-full" aria-hidden /> : null}
         </span>
         <div className="min-w-0">
           <p className="font-display text-2xl">{user.firstName} {user.lastName}</p>

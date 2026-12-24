@@ -2,7 +2,9 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Delete, Phone } from "lucide-react";
 import RecordSurface from "@/components/pallet-os/RecordSurface";
+import { PhoneSettingsSkeleton } from "@/components/pallet-os/skeletons";
 import { fieldClass, primaryButton } from "@/components/pallet-os/forms";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useCan } from "@/hooks/use-can";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { blockNumber, fetchBlocked, fetchPhone, placeCall, savePhone, unblockNumber } from "@/store/slices/conversationsSlice";
@@ -12,7 +14,9 @@ const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#"];
 export default function PhoneDesk({ open, onOpenChange, threadId }: { open: boolean; onOpenChange: (open: boolean) => void; threadId?: number | null }) {
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
+  const blockedSeen = useAppSelector((state) => Boolean(state.desk.seen.blocked));
   const { phone, blocked, lineConfigured, voiceConfigured, saving, error } = useAppSelector((state) => state.desk);
+  const demo = useAppSelector((state) => Boolean(state.auth.user?.demo));
   const can = useCan();
   const canCall = can("manageConversations");
   const canBlock = can("manageBlockedNumbers");
@@ -53,19 +57,19 @@ export default function PhoneDesk({ open, onOpenChange, threadId }: { open: bool
   return (
     <RecordSurface mode="create" open={open} title={t("conversations.phone")} onOpenChange={onOpenChange}>
       <div className="space-y-4">
-        <p className="text-sm text-muted-foreground">{lineConfigured && voiceConfigured ? t("conversations.lineOn") : t("conversations.lineOff")}</p>
+        <p className="text-sm text-muted-foreground">{demo ? t("demo.line") : lineConfigured && voiceConfigured ? t("conversations.lineOn") : t("conversations.lineOff")}</p>
         {canCall ? (
         <>
         <div className="rounded-2xl border border-border px-3 py-2 text-center font-mono text-lg">{digits || t("conversations.dial")}</div>
         <div className="grid grid-cols-3 gap-2">
           {KEYS.map((key) => (
-            <button key={key} type="button" className="h-12 rounded-2xl border border-border bg-card text-lg font-semibold" onClick={() => setDigits((value) => `${value}${key}`)}>
+            <button key={key} type="button" className="pallet-press h-12 rounded-2xl border border-border bg-card text-lg font-semibold hover:bg-tea-50 active:border-amber active:bg-amber/20" onClick={() => setDigits((value) => `${value}${key}`)}>
               {key}
             </button>
           ))}
         </div>
         <div className="flex gap-2">
-          <button type="button" className="grid h-11 w-11 place-items-center rounded-full border border-border" aria-label={t("conversations.backspace")} onClick={() => setDigits((value) => value.slice(0, -1))}>
+          <button type="button" className="pallet-press grid h-11 w-11 place-items-center rounded-full border border-border hover:bg-tea-50" aria-label={t("conversations.backspace")} onClick={() => setDigits((value) => value.slice(0, -1))}>
             <Delete className="h-4 w-4" />
           </button>
           <button type="button" className={`${primaryButton} flex-1`} onClick={() => void call()}>
@@ -77,6 +81,7 @@ export default function PhoneDesk({ open, onOpenChange, threadId }: { open: bool
         ) : null}
         {notice ? <p className="text-sm text-muted-foreground">{notice}</p> : null}
         {error ? <p className="text-sm text-destructive">{t(error)}</p> : null}
+        {canSettings && !phone && !error ? <PhoneSettingsSkeleton /> : null}
         {canSettings && phone ? (
           <form
             className="space-y-3 border-t border-border pt-4"
@@ -112,6 +117,7 @@ export default function PhoneDesk({ open, onOpenChange, threadId }: { open: bool
         <div className="border-t border-border pt-4">
           <h3 className="font-display text-xl">{t("conversations.blockedTitle")}</h3>
           <ul className="mt-2 space-y-2 text-sm">
+            {!blockedSeen && blocked.length === 0 && !error ? <li aria-hidden><Skeleton className="h-4 w-40 rounded-full" /></li> : null}
             {blocked.map((row) => (
               <li key={row.id} className="flex items-center justify-between gap-2">
                 <span>{row.phone}</span>

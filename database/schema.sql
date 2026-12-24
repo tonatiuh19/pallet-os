@@ -29,10 +29,13 @@ CREATE TABLE IF NOT EXISTS tenants (
   ops_contact_name VARCHAR(120) NOT NULL,
   ops_notify_email VARCHAR(255) NOT NULL,
   next_invoice_number INT NOT NULL,
+  demo_expires_at DATETIME NULL,
+  demo_step INT NOT NULL DEFAULT 0,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
-  UNIQUE KEY uq_tenants_slug (slug)
+  UNIQUE KEY uq_tenants_slug (slug),
+  KEY idx_tenants_demo (demo_expires_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS users (

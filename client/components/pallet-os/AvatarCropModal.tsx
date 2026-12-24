@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Cropper, { type Area } from "react-easy-crop";
 import "react-easy-crop/react-easy-crop.css";
 import { Loader2 } from "lucide-react";
@@ -21,6 +21,8 @@ export default function AvatarCropModal({ open, imageSrc, busy, error, onClose, 
   const [zoom, setZoom] = useState(1);
   const [crop, setCrop] = useState({ x: 0, y: 0 });
   const [area, setArea] = useState<Area | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => setLoaded(false), [imageSrc]);
   const [encoding, setEncoding] = useState(false);
 
   const onCropComplete = useCallback((_area: Area, pixels: Area) => {
@@ -46,8 +48,9 @@ export default function AvatarCropModal({ open, imageSrc, busy, error, onClose, 
         </DialogHeader>
         <div className="relative h-72 overflow-hidden rounded-2xl bg-tea-900">
           {imageSrc ? (
-            <Cropper image={imageSrc} crop={crop} zoom={zoom} aspect={1} cropShape="round" showGrid={false} onCropChange={setCrop} onZoomChange={setZoom} onCropComplete={onCropComplete} />
+            <Cropper onMediaLoaded={() => setLoaded(true)} image={imageSrc} crop={crop} zoom={zoom} aspect={1} cropShape="round" showGrid={false} onCropChange={setCrop} onZoomChange={setZoom} onCropComplete={onCropComplete} />
           ) : null}
+          {loaded ? null : <span className="pallet-bone pallet-bone-tea !absolute inset-0" aria-hidden />}
         </div>
         <label className="block text-sm">
           <span>{t("profile.zoom")}</span>
@@ -55,8 +58,8 @@ export default function AvatarCropModal({ open, imageSrc, busy, error, onClose, 
         </label>
         <ErrorNote error={error ?? null} />
         <div className="flex justify-end gap-2">
-          <button type="button" className="rounded-full px-4 py-2 text-sm" onClick={onClose} disabled={busy || encoding}>{t("profile.cancel")}</button>
-          <button type="button" className="rounded-full bg-tea-900 px-4 py-2 text-sm text-jasmine disabled:opacity-50" onClick={() => void save()} disabled={!area || busy || encoding}>
+          <button type="button" className="pallet-press rounded-full px-4 py-2 text-sm hover:bg-tea-50" onClick={onClose} disabled={busy || encoding}>{t("profile.cancel")}</button>
+          <button type="button" className="pallet-press rounded-full bg-tea-900 px-4 py-2 text-sm text-jasmine disabled:opacity-50" onClick={() => void save()} disabled={!area || busy || encoding}>
             {busy || encoding ? <Loader2 className="h-4 w-4 animate-spin" /> : t("profile.cropSave")}
           </button>
         </div>

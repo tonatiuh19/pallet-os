@@ -2,10 +2,11 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useFormik } from "formik";
 import * as Yup from "yup";
+import { Check } from "lucide-react";
+import Avatar from "@/components/pallet-os/Avatar";
 import ErrorNote from "@/components/pallet-os/ErrorNote";
 import RecordSurface from "@/components/pallet-os/RecordSurface";
-import { FormSkeleton, LoadingFrame } from "@/components/pallet-os/skeletons";
-import { Skeleton } from "@/components/ui/skeleton";
+import { LoadingFrame, SettingsSkeleton } from "@/components/pallet-os/skeletons";
 import { amberButton, fieldClass, primaryButton } from "@/components/pallet-os/forms";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { addTeammate, fetchSettings, saveSettings } from "@/store/slices/opsSlice";
@@ -65,16 +66,10 @@ export default function Settings() {
       <ErrorNote error={error} detail={detail} />
       {!settings && !seen.settings ? (
         <LoadingFrame>
-          <FormSkeleton fields={4} />
-          <Skeleton className="mt-10 h-8 w-40" />
-          <div className="mt-3 space-y-2">
-            <Skeleton className="h-10 w-full max-w-xl" />
-            <Skeleton className="h-10 w-full max-w-xl" style={{ animationDelay: "80ms" }} />
-          </div>
-          <FormSkeleton fields={4} />
+          <SettingsSkeleton />
         </LoadingFrame>
       ) : (
-      <>
+      <div className="pallet-cascade">
       <form className="mt-6 grid max-w-xl gap-3" onSubmit={form.handleSubmit}>
         {(["warehouseEmail", "opsNotifyEmail", "opsContactName", "zelleTag"] as const).map((name) => (
           <label key={name} className="text-sm">
@@ -90,15 +85,22 @@ export default function Settings() {
           </label>
         ))}
         {canEdit ? <button className={primaryButton} disabled={saving} type="submit">{t("common.save")}</button> : null}
-        {saved ? <p role="status" className="text-sm text-tea-700">{t("settings.saved")}</p> : null}
+        {saved ? <p role="status" className="pallet-pop flex items-center gap-2 text-sm font-semibold text-tea-700"><Check className="h-4 w-4" aria-hidden />{t("settings.saved")}</p> : null}
       </form>
       <div className="mt-10 flex flex-wrap items-end justify-between gap-3">
         <h2 className="font-display text-2xl">{t("settings.team")}</h2>
         {canTeam ? <button className={amberButton} type="button" onClick={() => setAdding(true)}>{t("settings.add")}</button> : null}
       </div>
-      <ul className="mt-3 space-y-2 text-sm">
-        {settings?.team.map((member) => (
-          <li key={member.id}>{member.firstName} {member.lastName} · {member.email} · {t(`role.${member.role}`)}</li>
+      <ul className="mt-3 grid gap-2 text-sm">
+        {settings?.team.map((member, index) => (
+          <li key={member.id} className="pallet-rise flex min-w-0 items-center gap-3 rounded-3xl border border-border bg-card p-3" style={{ animationDelay: `${index * 50}ms` }}>
+            <Avatar initials={`${member.firstName[0] || ""}${member.lastName[0] || ""}`.toUpperCase()} className="h-10 w-10 bg-tea-900 text-xs text-jasmine" />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-semibold">{member.firstName} {member.lastName}</span>
+              <span className="block truncate text-xs text-muted-foreground">{member.email}</span>
+            </span>
+            <span className="shrink-0 rounded-full bg-tea-50 px-2.5 py-1 text-xs font-semibold text-tea-700">{t(`role.${member.role}`)}</span>
+          </li>
         ))}
       </ul>
       <RecordSurface mode="create" open={adding} title={t("settings.add")} onOpenChange={setAdding}>
@@ -119,7 +121,7 @@ export default function Settings() {
           <button className={primaryButton} disabled={saving} type="submit">{t("settings.add")}</button>
         </form>
       </RecordSurface>
-      </>
+      </div>
       )}
     </section>
   );
