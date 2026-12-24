@@ -1,0 +1,39 @@
+---
+description: Testing culture — API integration, UI specs, deploy gate
+alwaysApply: true
+---
+
+# Testing & Deploy Culture
+
+## Tests ship with the change
+
+- Bugfixes and behavior changes include a regression test in the same turn
+- Cover edges: empty input, 401/403, insufficient pallets, fractional pallets, idempotent pay, delist at zero, OTP attempts
+
+## Layout (Vitest — two projects)
+
+| Layer | Glob | Env |
+| --- | --- | --- |
+| API unit / integration | `api/**/*.test.ts` | node |
+| Shared + client unit | `shared/**/*.spec.ts`, `client/**/*.spec.ts` | node |
+| UI components | `client/**/*.spec.tsx` | jsdom |
+
+- Real TiDB integration uses `api/testDbCleanup.ts` and `@example.test` emails
+- `VITEST=true` is set in `vitest.config.ts`
+- Files run four at a time. Each integration file creates and disposes its own tenant with `createTestTenant()` from `api/testFixtures.ts`. Never call `purgeTestLeftovers()` from a test file
+- One test run at a time via `GET_LOCK('pallet_os_vitest')`
+
+## Deploy gate
+
+- Production: `npm run deploy:prod` (not raw `vercel --prod` alone)
+- Order: git gate (main, clean, pushed) → `check:api-inline` → `typecheck` → `test` → purge → env check → version → git re-check → Vercel → `app_version` → git tag
+- `--e2e` adds the Playwright suite. `--dry-run` runs the checks and stops before the upload
+- Skip checks only when the user explicitly passes `--skip-checks`
+
+## Commands
+
+- `npm test`
+- `npm run test:api`
+- `npm run test:e2e` (Playwright, 6 parallel runners)
+- `npm run check:api-inline`
+- `npm run test:cleanup-fixtures`

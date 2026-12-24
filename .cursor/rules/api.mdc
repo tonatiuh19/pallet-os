@@ -1,0 +1,15 @@
+---
+description: API serverless rules — keep logic inline in api/index.ts
+globs: api/**/*
+alwaysApply: false
+---
+
+# API (Vercel Serverless)
+
+- All routes and helpers needed at runtime live **inline** in `api/index.ts`
+- Do **not** runtime-import `../shared/` or sibling `api/*.ts` (breaks Vercel)
+- **ALWAYS update `api/swagger.yaml`** in the same change when endpoints, payloads, responses, or behavior change
+- If email templates or public flows change, also update **`DESIGN_SYSTEM.md`**
+- Dev: Vite on **8080**, Express API on **8081**, proxied at `/api`
+- Return `{ error: string }` with the right status (400/401/403/404/409/502/503). Use i18n keys, never driver errors
+- Vitest: never send live Resend mail. Clean TiDB fixtures via `api/testDbCleanup.ts` (`po` slug prefix, `@example.test`)

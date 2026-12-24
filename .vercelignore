@@ -1,0 +1,8 @@
+# Vercel turns every api/*.ts file into a serverless function. Tests and their helpers must not ship.
+api/*.test.ts
+api/test*.ts
+e2e
+e2e-report
+test-results
+playwright.config.ts
+docs

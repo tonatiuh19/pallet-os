@@ -1,0 +1,23 @@
+---
+description: Critical Pallet OS rules — always apply
+alwaysApply: true
+---
+
+# Critical Rules (NO EXCEPTIONS)
+
+- **npm only** — never pnpm or yarn
+- **Schema first**: always check `database/schema.sql` before any SQL; never assume column names
+- **Never edit `database/schema.sql` directly for schema changes** — write a migration in `database/migrations/` first, apply it, then update `schema.sql` to match
+- **API monolith**: all required API logic stays **inline** in `api/index.ts` (Vercel serverless). Do **not** runtime-import from `shared/` or sibling `api/*.ts` in the API — `import type` only. Shared runtime modules break prod with `ERR_MODULE_NOT_FOUND`
+- **Redux only for data**: never axios/fetch in components; use `createAsyncThunk` in slices; components only dispatch + select
+- **Fix root causes** — never patch around type errors or bugs
+- **No breaking changes** without calling them out
+- **Swagger (always with API changes)**: any change to `api/index.ts` routes, request/response shapes, or behavior → **update `api/swagger.yaml` in the same change**
+- **DESIGN_SYSTEM.md (always with UI/brand/email/flow changes)**: any change to visuals, branding, email templates, public pages, or product flows → **update `DESIGN_SYSTEM.md` in the same change**
+- **i18n (always)**: every user-visible string in `client/` MUST use `t('key')` via `useTranslation()`. Add the same key to BOTH `client/locales/en/translation.json` AND `client/locales/es/translation.json`. Fallback language is English. Yup messages are i18n keys too.
+- **No em dashes in customer-facing copy**: emails, the shop, and the signed-in app (EN + ES) must not use "—" . Use a period, a comma, or " · ". Enforced by `client/locales/noEmDash.spec.ts`.
+- **Tests and local QA: never send real notifications.** `VITEST=true` must never send live Resend email. Integration tests that write to TiDB clean fixtures with `api/testDbCleanup.ts`. Tag tenants with slug prefix `po-` and emails with `@example.test` or `@example.com`. `api/testGlobalSetup.ts` holds one run lock and sweeps leftovers. `npm run deploy:prod` purges test data after the test step.
+- **Review chat history** before changing code so you do not reintroduce fixed issues
+- Prefer reusable components when it avoids debt
+- **Mobile (mandatory — see `.cursor/rules/mobile-responsive.mdc`):** public + shop + admin UI must fit ~320px+ with **no document horizontal scroll**. Under 900px the shell is a top bar and off-canvas drawer.
+- Frontend logs go through `client/utils/logger.ts`

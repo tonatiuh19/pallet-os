@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Pallet OS proposal</title>
+  <style>
+    @font-face { font-family: Fraunces; font-weight: 500; src: url("fonts/fraunces-500.ttf") format("truetype"); }
+    @font-face { font-family: Fraunces; font-weight: 600; src: url("fonts/fraunces-600.ttf") format("truetype"); }
+    @font-face { font-family: Inter; font-weight: 400; src: url("fonts/inter-400.ttf") format("truetype"); }
+    @font-face { font-family: Inter; font-weight: 500; src: url("fonts/inter-500.ttf") format("truetype"); }
+    @font-face { font-family: Inter; font-weight: 600; src: url("fonts/inter-600.ttf") format("truetype"); }
+
+    @page { size: letter; margin: 0; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; background: #FBF8EF; color: #12261B; }
+    body { font-family: Inter, sans-serif; font-weight: 400; }
+
+    .page {
+      width: 8.5in;
+      height: 11in;
+      position: relative;
+      overflow: hidden;
+      page-break-after: always;
+      background: #FBF8EF;
+    }
+    .page:last-child { page-break-after: auto; }
+
+    .cover {
+      background: #0F3D24;
+      color: #FBF8EF;
+      padding: 0.62in 0.68in 0.48in;
+      display: flex;
+      flex-direction: column;
+    }
+    .cover-top { display: flex; align-items: center; justify-content: space-between; }
+    .brand { display: flex; align-items: center; gap: 14px; }
+    .mark {
+      width: 52px;
+      height: 52px;
+      border-radius: 14px;
+      background: #F5B731;
+      color: #0F3D24;
+      font-family: Fraunces, Georgia, serif;
+      font-weight: 600;
+      font-size: 20px;
+      letter-spacing: -0.03em;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .word { font-family: Fraunces, Georgia, serif; font-weight: 500; font-size: 26px; letter-spacing: -0.03em; }
+    .date { font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; color: #F5B731; font-weight: 600; }
+    .cover-main { margin-top: 1.15in; max-width: 6.4in; }
+    .eyebrow {
+      font-family: Fraunces, Georgia, serif;
+      font-style: italic;
+      font-weight: 500;
+      font-size: 18px;
+      color: #F5B731;
+    }
+    h1 {
+      margin: 14px 0 0;
+      font-family: Fraunces, Georgia, serif;
+      font-weight: 500;
+      font-size: 78px;
+      line-height: 0.92;
+      letter-spacing: -0.035em;
+    }
+    .deck { margin: 22px 0 0; max-width: 5.4in; font-size: 18px; line-height: 1.45; color: rgba(251, 248, 239, 0.82); }
+    .pattern {
+      margin-top: 0.55in;
+      display: grid;
+      grid-template-columns: repeat(8, 28px);
+      gap: 8px;
+    }
+    .case {
+      height: 22px;
+      border-radius: 6px;
+      background: #1E5C34;
+    }
+    .case:nth-child(3n) { background: #2F8A4C; }
+    .case.on { background: #F5B731; }
+    .offer {
+      margin-top: auto;
+      background: #FBF8EF;
+      color: #12261B;
+      border-radius: 28px;
+      padding: 26px 28px 22px;
+      display: grid;
+      grid-template-columns: 1.3fr 1fr 1fr;
+      gap: 18px;
+      align-items: end;
+    }
+    .offer-kicker {
+      font-size: 11px;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      font-weight: 600;
+      color: #1E5C34;
+    }
+    .offer-kicker span {
+      display: block;
+      width: 36px;
+      height: 2px;
+      background: #F5B731;
+      margin-top: 8px;
+    }
+    .offer h2 {
+      margin: 10px 0 0;
+      font-family: Fraunces, Georgia, serif;
+      font-weight: 500;
+      font-size: 32px;
+      letter-spacing: -0.03em;
+      color: #0F3D24;
+    }
+    .offer p { margin: 8px 0 0; font-size: 13px; line-height: 1.45; color: #3d5246; }
+    .price-label { font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; font-weight: 600; color: #1E5C34; }
+    .price {
+      margin-top: 6px;
+      font-family: Fraunces, Georgia, serif;
+      font-weight: 500;
+      font-size: 40px;
+      letter-spacing: -0.03em;
+      color: #0F3D24;
+      line-height: 1;
+    }
+    .price small { font-family: Inter, sans-serif; font-size: 13px; font-weight: 500; letter-spacing: 0; color: #3d5246; }
+
+    .sheet {
+      padding: 0.58in 0.64in 0.72in 0.72in;
+      display: flex;
+      flex-direction: column;
+    }
+    .sheet::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 10px;
+      background: #0F3D24;
+    }
+    .kicker {
+      font-size: 11px;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      font-weight: 600;
+      color: #1E5C34;
+    }
+    .kicker i {
+      display: block;
+      width: 36px;
+      height: 2px;
+      background: #F5B731;
+      margin-top: 8px;
+      font-style: normal;
+    }
+    h3 {
+      margin: 12px 0 0;
+      font-family: Fraunces, Georgia, serif;
+      font-weight: 500;
+      font-size: 36px;
+      line-height: 1.02;
+      letter-spacing: -0.03em;
+      color: #0F3D24;
+    }
+    .lede { margin: 10px 0 0; max-width: 6.4in; font-size: 14.5px; line-height: 1.5; color: #3d5246; }
+
+    .starter {
+      margin-top: 22px;
+      background: #F1F8F1;
+      border-radius: 24px;
+      padding: 20px 22px 16px;
+    }
+    .starter-head { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
+    .starter h4 {
+      margin: 0;
+      font-family: Fraunces, Georgia, serif;
+      font-weight: 500;
+      font-size: 24px;
+      color: #0F3D24;
+      letter-spacing: -0.02em;
+    }
+    .starter .fee {
+      font-family: Fraunces, Georgia, serif;
+      font-size: 28px;
+      color: #0F3D24;
+      letter-spacing: -0.03em;
+    }
+    .starter .note { margin: 6px 0 12px; font-size: 13px; line-height: 1.45; color: #3d5246; }
+    ul { margin: 0; padding: 0; list-style: none; }
+    li {
+      position: relative;
+      padding: 6px 0 6px 16px;
+      font-size: 13.5px;
+      line-height: 1.4;
+      border-top: 1px solid #DDEFDF;
+    }
+    li::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 13px;
+      width: 7px;
+      height: 7px;
+      border-radius: 2px;
+      background: #F5B731;
+    }
+
+    .plans { margin-top: 8px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: stretch; }
+    .plan.fee {
+      grid-column: 1 / -1;
+      background: #0F3D24;
+      border-color: #0F3D24;
+      color: #FBF8EF;
+      flex-direction: row;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 18px;
+      padding: 16px 18px 14px;
+    }
+    .plan.fee .name { color: #FBF8EF; margin-top: 8px; font-size: 28px; }
+    .plan.fee .amount { color: #F5B731; margin-top: 2px; display: flex; align-items: baseline; gap: 6px; }
+    .plan.fee .amount span { color: rgba(251, 248, 239, 0.72); }
+    .plan.fee .seats { color: #F5B731; }
+    .plan.fee .body { color: rgba(251, 248, 239, 0.86); max-width: 3.4in; margin: 0; }
+    .starter { margin-top: 14px; padding: 14px 18px 10px; }
+    .starter li { padding: 3px 0 3px 16px; font-size: 13px; }
+    .plan {
+      border-radius: 22px;
+      background: #fff;
+      border: 1px solid #DDEFDF;
+      padding: 12px 14px 11px;
+      display: flex;
+      flex-direction: column;
+    }
+    .plan.desk {
+      background: #0F3D24;
+      border-color: #0F3D24;
+      color: #FBF8EF;
+    }
+    .pill {
+      align-self: flex-start;
+      background: #F5B731;
+      color: #0F3D24;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      padding: 4px 8px;
+    }
+    .plan .name {
+      margin-top: 0;
+      font-family: Fraunces, Georgia, serif;
+      font-size: 20px;
+      letter-spacing: -0.03em;
+      color: #0F3D24;
+    }
+    .plan.desk .name { color: #FBF8EF; }
+    .plan .amount {
+      margin-top: 4px;
+      font-family: Fraunces, Georgia, serif;
+      font-size: 32px;
+      letter-spacing: -0.03em;
+      line-height: 1;
+      color: #0F3D24;
+    }
+    .plan.desk .amount { color: #F5B731; }
+    .plan .amount span { font-family: Inter, sans-serif; font-size: 12px; font-weight: 500; color: #3d5246; }
+    .plan.desk .amount span { color: rgba(251, 248, 239, 0.72); }
+    .seats { margin-top: 8px; font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #1E5C34; }
+    .plan.desk .seats { color: #F5B731; }
+    .plan .body { margin: 6px 0 0; font-size: 12.5px; line-height: 1.4; color: #3d5246; }
+    .plan.desk .body { color: rgba(251, 248, 239, 0.86); }
+    .fine {
+      margin: auto 0 0;
+      background: #F1F8F1;
+      border-radius: 18px;
+      padding: 10px 14px;
+      font-size: 12.5px;
+      line-height: 1.5;
+      color: #3d5246;
+    }
+
+    .split { margin-top: 20px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .card { background: #F1F8F1; border-radius: 22px; padding: 18px 18px 12px; height: 100%; }
+    .card.out { background: #fff; border: 1px solid #DDEFDF; }
+    .card h4 {
+      margin: 0 0 8px;
+      font-family: Fraunces, Georgia, serif;
+      font-weight: 500;
+      font-size: 22px;
+      color: #0F3D24;
+      letter-spacing: -0.02em;
+    }
+    .terms {
+      margin-top: auto;
+      border-radius: 22px;
+      background: #0F3D24;
+      color: #FBF8EF;
+      padding: 20px 22px 16px;
+    }
+    .terms h4 {
+      margin: 0 0 8px;
+      font-family: Fraunces, Georgia, serif;
+      font-weight: 500;
+      font-size: 22px;
+      letter-spacing: -0.02em;
+    }
+    .terms p { margin: 0 0 8px; font-size: 13.5px; line-height: 1.5; color: rgba(251, 248, 239, 0.88); }
+    .mods { margin-top: 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .mod {
+      background: #fff;
+      border: 1px solid #DDEFDF;
+      border-radius: 18px;
+      padding: 12px 14px 12px;
+    }
+    .mod .tag {
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: #1E5C34;
+    }
+    .mod.plus { background: #0F3D24; border-color: #0F3D24; }
+    .mod.plus .tag { color: #F5B731; }
+    .mod h4 {
+      margin: 3px 0 4px;
+      font-family: Fraunces, Georgia, serif;
+      font-weight: 500;
+      font-size: 18px;
+      letter-spacing: -0.02em;
+      color: #0F3D24;
+    }
+    .mod.plus h4 { color: #FBF8EF; }
+    .mod p { margin: 0; font-size: 12px; line-height: 1.42; color: #3d5246; }
+    .mod.plus p { color: rgba(251, 248, 239, 0.86); }
+
+    table.roles { width: 100%; border-collapse: separate; border-spacing: 0; margin-top: 14px; }
+    table.roles th {
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      font-weight: 600;
+      color: #1E5C34;
+      text-align: center;
+      padding: 0 6px 8px;
+    }
+    table.roles th:first-child { text-align: left; color: #5d6d63; }
+    table.roles td {
+      font-size: 12.5px;
+      line-height: 1.3;
+      padding: 7px 6px;
+      border-top: 1px solid #DDEFDF;
+      text-align: center;
+      color: #12261B;
+    }
+    table.roles td:first-child { text-align: left; width: 46%; }
+    table.roles td.on { color: #0F3D24; font-weight: 600; }
+    table.roles td.off { color: #c5d0c8; }
+    .role-notes { margin-top: auto; padding-top: 18px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .role-notes article {
+      background: #F1F8F1;
+      border-radius: 16px;
+      padding: 10px 12px;
+    }
+    .role-notes h4 {
+      margin: 0 0 3px;
+      font-family: Fraunces, Georgia, serif;
+      font-weight: 500;
+      font-size: 16px;
+      color: #0F3D24;
+    }
+    .role-notes p { margin: 0; font-size: 11.5px; line-height: 1.4; color: #3d5246; }
+
+    .foot {
+      position: absolute;
+      left: 0.72in;
+      right: 0.64in;
+      bottom: 0.38in;
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #5d6d63;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <section class="page cover">
+    <div class="cover-top">
+      <div class="brand">
+        <div class="mark">PO</div>
+        <div class="word">Pallet OS</div>
+      </div>
+      <div class="date">29 October 2026</div>
+    </div>
+    <div class="cover-main">
+      <div class="eyebrow">A proposal for the wholesale floor</div>
+      <h1>Run the team.</h1>
+      <p class="deck">Inventory, orders, invoices, and the people who buy, in one place. English and Spanish. One company. One warehouse included.</p>
+    </div>
+    <div class="pattern" aria-hidden="true">
+      <i class="case"></i><i class="case"></i><i class="case on"></i><i class="case"></i><i class="case"></i><i class="case"></i><i class="case on"></i><i class="case"></i>
+      <i class="case"></i><i class="case on"></i><i class="case"></i><i class="case"></i><i class="case"></i><i class="case"></i><i class="case"></i><i class="case on"></i>
+    </div>
+    <div class="offer">
+      <div>
+        <div class="offer-kicker">Family and friends<span></span></div>
+        <h2>The floor</h2>
+        <p>This rate is for family and friends. The monthly fee starts when the floor opens, not when this proposal is signed.</p>
+      </div>
+      <div>
+        <div class="price-label">Starter</div>
+        <div class="price">$4,800 <small>once</small></div>
+      </div>
+      <div>
+        <div class="price-label">Then</div>
+        <div class="price">$199 <small>/ month</small></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="page sheet">
+    <div class="kicker">Opening<i></i></div>
+    <h3>Paid once, then by the month.</h3>
+    <p class="lede">The starter fee opens the company. One family and friends rate covers the whole floor after that.</p>
+    <div class="starter">
+      <div class="starter-head">
+        <h4>Starter fee</h4>
+        <div class="fee">$4,800</div>
+      </div>
+      <p class="note">Family and friends. Due at signing. This is setup, not a deposit against the monthly fee.</p>
+      <ul>
+        <li>Company, one warehouse, Zelle, and the people who sign in</li>
+        <li>SKUs, opening stock, and the next invoice number, so the books continue</li>
+        <li>Customers and leads brought in from the current list</li>
+        <li>Older invoices brought onto the books, past the opening number</li>
+        <li>The wholesale shop, in English and Spanish</li>
+        <li>One live training for the team, in English or Spanish</li>
+      </ul>
+    </div>
+    <div class="plans">
+      <article class="plan fee">
+        <div>
+          <div class="pill">Family and friends</div>
+          <div class="name">The floor</div>
+          <div class="amount">$199 <span>/ mo</span></div>
+          <div class="seats">5 people · one warehouse</div>
+        </div>
+        <p class="body">One monthly fee. An extra person is $30 a month. The fee starts when the floor opens. First term is 12 months.</p>
+      </article>
+      <article class="plan">
+        <div class="name">Floor and books</div>
+        <p class="body">The dashboard shows sellable pallets, open orders, SKUs below a full run, and the next invoice number. Inventory holds cases, loose cases, a reorder point, the case price, and the shop listing. A receipt adds cases. A purchase tracks what is owed, paid, and still open.</p>
+      </article>
+      <article class="plan">
+        <div class="name">Orders and money</div>
+        <p class="body">A paid order issues the next invoice, moves cases off the floor, and emails the customer and the warehouse. Lines stay as recorded. Staff mark pickup or delivered. Invoices open read-only with a PDF and keep earlier history. The shop sells whole pallets in English and Spanish.</p>
+      </article>
+      <article class="plan">
+        <div class="name">Accounts and the desk</div>
+        <p class="body">Customers, leads, and contacts sit on the same fee. Texts, calls, and social threads share one desk, with templates in English and Spanish. Calls use a dial pad, voicemail, and forward-to-cell. A blocked number cannot start a new text or call. Credits are not included.</p>
+      </article>
+      <article class="plan">
+        <div class="name">Warehouse and seats</div>
+        <p class="body">One warehouse is included, with its own address. A carrier covers a state or ZIP when they have pallet capacity. Settings hold the company, Zelle, low-stock mail, and the phone line. Five people are included. Each person keeps a name, phone, language, and photo.</p>
+      </article>
+    </div>
+    <p class="fine">This rate is for family and friends. MCP, a connection so an assistant can use Pallet OS, has no monthly fee. It is billed by usage, and the rate is set when it is turned on. Text and call credits are not included.</p>
+    <div class="foot"><span>Pallet OS</span><span>02</span></div>
+  </section>
+
+  <section class="page sheet">
+    <div class="kicker">Included<i></i></div>
+    <h3>The floor and the books.</h3>
+    <p class="lede">These modules are in the family and friends fee. Cases are the inventory unit. The shop sells whole pallets only.</p>
+    <div class="mods">
+      <article class="mod">
+        <div class="tag">Included</div>
+        <h4>Dashboard</h4>
+        <p>The day at a glance. Sellable pallets, orders still open, SKUs below a full run, and the next invoice number. It is the first screen after sign-in, so the floor can be read before anyone opens a list.</p>
+      </article>
+      <article class="mod">
+        <div class="tag">Included</div>
+        <h4>Inventory</h4>
+        <p>Cases on hand, sellable pallets, and loose cases that are not for sale. Receive a shipment, post a physical count, set a reorder point, and set the case price and shop listing. A count posts the cases that were counted.</p>
+      </article>
+      <article class="mod">
+        <div class="tag">Included</div>
+        <h4>Shipments and purchases</h4>
+        <p>An inbound receipt adds cases and stays as it was recorded. A purchase tracks what the company owes a supplier, what is paid, and what is still outstanding. The receipt is not rewritten after it is saved.</p>
+      </article>
+      <article class="mod">
+        <div class="tag">Included</div>
+        <h4>Orders</h4>
+        <p>A pallet order. Mark it paid and the next invoice is issued, cases leave the floor, and the customer and the warehouse are emailed. The lines stay as they were recorded. Staff can mark pickup or delivered.</p>
+      </article>
+      <article class="mod">
+        <div class="tag">Included</div>
+        <h4>Invoices</h4>
+        <p>Numbers continue the wholesale series. Each invoice opens read-only, with a PDF. Invoices from before the opening number can be brought onto the books and stay there.</p>
+      </article>
+      <article class="mod">
+        <div class="tag">Included</div>
+        <h4>Wholesale shop</h4>
+        <p>A public page for whole pallets, in English and Spanish. Loose cases stay on the floor until they make a pallet. Card and ACH can be recorded by hand until a processor is connected. The shop does not sell a partial pallet.</p>
+      </article>
+      <article class="mod">
+        <div class="tag">Included</div>
+        <h4>Settings</h4>
+        <p>The company, Zelle instructions, and the warehouse address. Low-stock mail is sent from here. The phone line is connected here when the keys exist. Only an owner or an admin can change it.</p>
+      </article>
+      <article class="mod">
+        <div class="tag">Included</div>
+        <h4>Profile</h4>
+        <p>Name, phone, language, and photo for the person who is signed in. The language choice is saved and applied on the next sign-in. Email is the sign-in and is not edited on the profile.</p>
+      </article>
+    </div>
+    <p class="fine">A new SKU, a price change, and a supplier purchase belong to an owner or an admin. Receiving and the physical count are also open to the warehouse.</p>
+    <div class="foot"><span>Pallet OS</span><span>03</span></div>
+  </section>
+
+  <section class="page sheet">
+    <div class="kicker">People and the desk<i></i></div>
+    <h3>Accounts, then the conversations.</h3>
+    <p class="lede">Customers, leads, and the desk are in the same $199 fee. The dark cards are the conversations. Text and call credits are not included.</p>
+    <div class="mods">
+      <article class="mod">
+        <div class="tag">Included</div>
+        <h4>Customers</h4>
+        <p>Wholesale accounts. Name, company, email, phone, address, and notes sit on the record. The next order starts from the account, so the address and the buyer do not have to be typed again.</p>
+      </article>
+      <article class="mod">
+        <div class="tag">Included</div>
+        <h4>Leads</h4>
+        <p>New store and restaurant interest. Track the source and the status, then convert one into an account when they are ready to buy. A lead is not a customer until that conversion.</p>
+      </article>
+      <article class="mod plus">
+        <div class="tag">Included</div>
+        <h4>Conversations</h4>
+        <p>Texts, calls, and social threads on one desk. Filter open, unread, mine, unassigned, or closed. Reply, leave an internal note, assign the thread, and link a customer or lead. Notes stay inside the company.</p>
+      </article>
+      <article class="mod plus">
+        <div class="tag">Included</div>
+        <h4>Templates</h4>
+        <p>Reusable replies in English and Spanish. A template fills the composer. The person’s name, company, and phone drop in. Order emails stay in the system and are not edited here.</p>
+      </article>
+      <article class="mod plus">
+        <div class="tag">Included</div>
+        <h4>Contacts</h4>
+        <p>People who are not customers or leads yet. Convert one into a lead, or start a text. Removing a contact keeps the conversation, so the history does not disappear with the name.</p>
+      </article>
+      <article class="mod plus">
+        <div class="tag">Included</div>
+        <h4>Carriers</h4>
+        <p>Regional subcontractors for the warehouse. A delivery in their state or ZIP is assigned when they have pallet capacity. Rate, coverage, and notes sit on the record.</p>
+      </article>
+      <article class="mod plus">
+        <div class="tag">Included</div>
+        <h4>Calls</h4>
+        <p>A dial pad in the app. Place or answer a call, take voicemail, and forward to a cell. Each person sets availability. The call is saved even when credits are not on the account yet.</p>
+      </article>
+      <article class="mod plus">
+        <div class="tag">Included</div>
+        <h4>Blocked numbers</h4>
+        <p>A blocked number cannot start a new text or call. Earlier threads stay on the desk, so the history is not lost. The block is for that company only.</p>
+      </article>
+    </div>
+    <p class="fine">Text and call credits are not included. Social threads stay on the desk. Texts and calls leave the building only when the company’s Twilio line is connected. Until then they are saved and marked not sent.</p>
+    <div class="foot"><span>Pallet OS</span><span>04</span></div>
+  </section>
+
+  <section class="page sheet">
+    <div class="kicker">Seats<i></i></div>
+    <h3>Four roles. One floor.</h3>
+    <p class="lede">Everyone who is signed in can read the books. Writing follows the job. Owner and Admin share the same powers. Five people are included. An extra person is $30 a month. Settings hold the company, Zelle, the warehouse, low-stock mail, and team invites. Each person keeps their own name, phone, language, and photo. Email is the sign-in.</p>
+    <table class="roles">
+      <thead>
+        <tr><th>Can do</th><th>Owner</th><th>Admin</th><th>Warehouse</th><th>Sales</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Read stock, orders, invoices, and people</td><td class="on">Yes</td><td class="on">Yes</td><td class="on">Yes</td><td class="on">Yes</td></tr>
+        <tr><td>Receive stock and post a physical count</td><td class="on">Yes</td><td class="on">Yes</td><td class="on">Yes</td><td class="off">No</td></tr>
+        <tr><td>Add a SKU, set the price, list it on the shop</td><td class="on">Yes</td><td class="on">Yes</td><td class="off">No</td><td class="off">No</td></tr>
+        <tr><td>Record a supplier purchase</td><td class="on">Yes</td><td class="on">Yes</td><td class="off">No</td><td class="off">No</td></tr>
+        <tr><td>Create, pay, or cancel an order</td><td class="on">Yes</td><td class="on">Yes</td><td class="on">Yes</td><td class="on">Yes</td></tr>
+        <tr><td>Mark an order picked up or delivered</td><td class="on">Yes</td><td class="on">Yes</td><td class="on">Yes</td><td class="off">No</td></tr>
+        <tr><td>Customers, leads, and contacts</td><td class="on">Yes</td><td class="on">Yes</td><td class="off">No</td><td class="on">Yes</td></tr>
+        <tr><td>Conversations, templates, and calls</td><td class="on">Yes</td><td class="on">Yes</td><td class="off">No</td><td class="on">Yes</td></tr>
+        <tr><td>Carriers and coverage</td><td class="on">Yes</td><td class="on">Yes</td><td class="on">Yes</td><td class="off">No</td></tr>
+        <tr><td>Company, Zelle, and the phone line</td><td class="on">Yes</td><td class="on">Yes</td><td class="off">No</td><td class="off">No</td></tr>
+        <tr><td>Invite a teammate</td><td class="on">Yes</td><td class="on">Yes</td><td class="off">No</td><td class="off">No</td></tr>
+      </tbody>
+    </table>
+    <div class="role-notes">
+      <article>
+        <h4>Warehouse</h4>
+        <p>Runs receiving, the count, pickup and delivery, and carrier coverage. Does not change prices, purchases, or the sales desk.</p>
+      </article>
+      <article>
+        <h4>Sales</h4>
+        <p>Runs orders, accounts, leads, contacts, conversations, templates, and calls. Does not receive stock or change the company.</p>
+      </article>
+    </div>
+    <div class="foot"><span>Pallet OS</span><span>05</span></div>
+  </section>
+
+  <section class="page sheet">
+    <div class="kicker">The agreement<i></i></div>
+    <h3>What stays on the fee, and what does not.</h3>
+    <p class="lede">The $199 fee is the floor. Text and call credits are not included. MCP is billed by usage. A live card processor stays on the company’s own account.</p>
+    <div class="split">
+      <div class="card">
+        <h4>Included each month</h4>
+        <ul>
+          <li>The signed-in app, the warehouse, and the public shop</li>
+          <li>Five people. Order emails to the customer and the warehouse</li>
+          <li>Passwordless sign-in, English and Spanish</li>
+          <li>Hosting, backups, and priority support</li>
+        </ul>
+      </div>
+      <div class="card out">
+        <h4>Outside the fee</h4>
+        <ul>
+          <li>Text and call credits are not included. The desk is included. The number, and each message or minute, are billed by Twilio on the company’s own account.</li>
+          <li>MCP. An assistant can connect to Pallet OS. There is no monthly MCP fee. It is billed by usage, and the rate is set when it is turned on.</li>
+          <li>Card and ACH checkout. Staff can record a card or ACH payment by hand. A live processor is a later connection.</li>
+          <li>Social threads stay on the desk. They are not sent to Instagram, Facebook, or WhatsApp.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="terms">
+      <h4>How a company leaves</h4>
+      <p>After the first year, either side can end the agreement with 30 days’ notice. During the first year, the monthly fee for the remaining months is still due.</p>
+      <p>On exit, customers, orders, invoices, and stock are returned as files. The starter fee is not refunded once the floor has been opened.</p>
+    </div>
+    <div class="foot"><span>Pallet OS · The wholesale floor</span><span>06</span></div>
+  </section>
+</body>
+</html>

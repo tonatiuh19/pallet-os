@@ -1,0 +1,14 @@
+---
+description: Database schema, migrations, and TiDB SQL conventions
+globs: database/**/*,api/index.ts
+alwaysApply: false
+---
+
+# Database & Migrations
+
+- Source of truth while coding: **`database/schema.sql`**
+- Schema changes: create `database/migrations/YYYYMMDD_HHMMSS_description.sql` (TiDB Cloud Serverless / MySQL 8 compatible)
+- After apply: update `database/schema.sql` to match
+- Credentials: `.env` (`DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`)
+- Apply with `npm run db:migrate` (ssl required)
+- Map DB errors to friendly API responses (409 duplicate, 400 FK). Never leak raw MySQL/TiDB messages

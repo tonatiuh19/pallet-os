@@ -1,0 +1,219 @@
+openapi: 3.0.3
+info:
+  title: Pallet OS API
+  version: 0.1.0
+  description: |
+    Serverless monolith in api/index.ts. Passwordless email OTP.
+    Stock is cases. The shop sells whole pallets only. Invoice numbers continue per tenant.
+servers:
+  - url: /
+paths:
+  /api/health:
+    get:
+      summary: Health check
+      responses:
+        "200":
+          description: OK
+  /api/auth/request-otp:
+    post:
+      summary: Email a 6-digit code if the address belongs to an active member
+      responses:
+        "200":
+          description: Always ok for a valid email, even when no code is sent
+        "429":
+          description: auth.resendWait when the last unused code for the email is under 60 seconds old
+        "502":
+          description: auth.otpSendFailed
+  /api/auth/verify-otp:
+    post:
+      summary: Exchange a code for an httpOnly session cookie that lasts 30 days
+      responses:
+        "200":
+          description: User session
+        "400":
+          description: auth.invalidCode or auth.tooManyAttempts
+  /api/auth/logout:
+    post:
+      summary: Revoke the server session and clear the cookie
+  /api/auth/me:
+    get:
+      summary: Current member. Refreshes the session cookie, and renews it inside the last 15 days.
+      responses:
+        "401":
+          description: auth.required
+  /api/public/{slug}/catalog:
+    get:
+      summary: Sellable pallet catalog. Only listed (or auto-delisted for stock-out, shown as out of stock), priced products; public fields only (sku, name, sizeLabel, invoiceLabel, bottlesPerCase, casesPerPallet, pricePerCaseCents, palletPriceCents, sellablePallets, orderable). paymentMethods lists the methods the shop may offer.
+  /api/public/{slug}/checkout:
+    post:
+      summary: Guest pallet checkout. Listed products only. Card and ACH return 409 payments.processorUnconfigured until a processor is connected. ZIP must be 12345 or 12345-6789 (validation.postal); phone needs 10+ digits (validation.phone). Totals above the INT cents range are 400 validation.total.
+  /api/inventory:
+    get:
+      summary: Case ledger, sellable pallets, next invoice number
+  /api/inventory/receive:
+    post:
+      summary: Post an inbound shipment into the case ledger. receivedOn must be a real YYYY-MM-DD date (400 validation.date).
+  /api/inventory/count:
+    post:
+      summary: Reconcile a physical case count. countedCases is the cases on the floor; open unpaid holds are still on the floor, so the adjustment is counted minus (ledger excluding open reserves).
+  /api/products:
+    post:
+      summary: Add a SKU to the case ledger
+  /api/products/{sku}:
+    patch:
+      summary: Case price, reorder point, website listing
+  /api/me:
+    patch:
+      summary: Update the signed-in name, phone, and language. A body with only preferredLanguage changes the language. Email stays the sign-in.
+  /api/me/avatar:
+    post:
+      summary: Store a cropped profile photo on Vercel Blob
+    delete:
+      summary: Remove the signed-in profile photo
+  /api/orders:
+    get:
+      summary: Orders, server-side search, status, sort, and page
+    post:
+      summary: Create a pallet order. markPaid runs the invoice and notification fan-out.
+  /api/orders/{id}/pay:
+    post:
+      summary: Convert a hold into a paid invoice. Idempotent; only the request that settles the order sends the paid and dispatch emails.
+  /api/orders/{id}/cancel:
+    post:
+      summary: Release a reserved hold
+  /api/orders/{id}/fulfillment:
+    post:
+      summary: Advance picked_up or delivered
+  /api/customers:
+    get:
+      summary: Accounts or leads, server-side search, status, sort, and page
+    post:
+      summary: Create an account or lead
+  /api/customers/{id}:
+    patch:
+      summary: Update a profile, address, and lead conversion
+      description: Fields present in the body are written; an empty `email` clears it. Setting `leadStatus` to `converted` on a lead makes it an account.
+  /api/invoices:
+    get:
+      summary: Invoice register, server-side search, status, sort, and page
+  /api/invoices/{id}/pdf:
+    get:
+      summary: Branded invoice PDF
+  /api/shipments:
+    get:
+      summary: Inbound receipts, server-side search, sort, and page
+  /api/purchases:
+    get:
+      summary: Vendor purchases with ledger totals, plus a paged searchable grid
+    post:
+      summary: Record a vendor purchase
+      description: Money is in cents. `paidCents` above `invoicedCents` is 400 `validation.paidOverInvoiced`. Fully paid is stored as `paid`; `paid` without full payment is stored as `partial` or `outstanding`. `paidOn` must be YYYY-MM-DD (400 `validation.date`).
+  /api/purchases/{id}:
+    patch:
+      summary: Update a vendor purchase
+      description: Same money, status, and `paidOn` rules as POST. An empty `buyer` falls back to the tenant name.
+  /api/subcontractors:
+    get:
+      summary: Carrier roster, server-side search, status, sort, and page
+    post:
+      summary: Add a carrier
+      description: '`serviceStates` is comma separated two-letter states (400 `validation.serviceStates`); `zipPrefixes` is comma separated 3 to 5 digit prefixes (400 `validation.zipPrefixes`). PATCH applies the same rules.'
+  /api/subcontractors/{id}:
+    patch:
+      summary: Update contact, notes, capacity, rate, coverage, or status
+  /api/contacts:
+    get:
+      summary: Address book, server-side search, sort, and page
+    post:
+      summary: Add a contact who is not a customer or lead yet
+  /api/contacts/{id}:
+    patch:
+      summary: Update a contact
+    delete:
+      summary: Remove a contact and keep conversation history
+  /api/contacts/{id}/convert:
+    post:
+      summary: Turn a contact into a lead
+      description: Idempotent and safe under concurrency. The contact row is locked, so parallel calls create one lead and all return it.
+  /api/templates:
+    get:
+      summary: Text templates, server-side search, category, sort, and page
+    post:
+      summary: Add a text template
+  /api/templates/{id}:
+    patch:
+      summary: Update a text template
+    delete:
+      summary: Delete a text template
+  /api/blocked-numbers:
+    get:
+      summary: Numbers that cannot be texted or called
+    post:
+      summary: Block a number
+  /api/blocked-numbers/{id}:
+    delete:
+      summary: Unblock a number
+  /api/phone:
+    get:
+      summary: Phone desk settings and whether the line is connected
+    patch:
+      summary: Save forwarding, voicemail, and availability
+  /api/phone/token:
+    post:
+      summary: Browser phone token when the voice line is connected. 409 conversations.lineNotConnected otherwise.
+  /api/phone/calls:
+    post:
+      summary: Place a call, or save it unsent when the line is not connected. Without threadId it reuses the open thread for the same phone number.
+  /api/conversations/unread:
+    get:
+      summary: Open unread count for the nav badge
+  /api/conversations:
+    get:
+      summary: Conversation desk, filtered by open, unread, mine, unassigned, or closed
+    post:
+      summary: Start a conversation. SMS needs a 10-digit phone (400 validation.phone). Reuses the open thread for the same phone and channel.
+  /api/conversations/{id}:
+    get:
+      summary: Open a conversation and mark it read
+    patch:
+      summary: Link a person, assign it, or close and reopen it
+  /api/conversations/{id}/messages:
+    post:
+      summary: Send a reply, an internal note, or save an unsent text
+  /api/conversations/{id}/read:
+    post:
+      summary: Clear the unread count
+  /api/conversations/{id}/convert:
+    post:
+      summary: Make a lead from a conversation
+  /api/inbox:
+    get:
+      summary: Inbox threads, server-side search, status, sort, and page
+    post:
+      summary: Log an inbound message. The new thread starts with one unread.
+  /api/inbox/{id}:
+    get:
+      summary: Thread messages
+  /api/inbox/{id}/messages:
+    post:
+      summary: Save an outbound reply locally. 409 conversations.blocked for blocked SMS numbers.
+  /api/inbox/{id}/convert:
+    post:
+      summary: Turn the contact into a lead
+  /api/settings:
+    get:
+      summary: Tenant profile and team
+    patch:
+      summary: Company, Zelle, warehouse and low-stock recipients
+      description: Sending an empty string for addressLine2, zelleTag or opsContactName clears it; omitted fields keep their value.
+  /api/team:
+    post:
+      summary: Add a teammate who can then request an OTP
+      description: Owner or admin. Only owners (or super admin) may grant the owner role or change an owner's membership.
+      responses:
+        "201":
+          description: Added or updated
+        "403":
+          description: auth.forbidden when a non-owner grants owner or edits an owner
+        "409":
+          description: team.otherTenant when the user is active in another company; team.lastOwner when demoting the only owner

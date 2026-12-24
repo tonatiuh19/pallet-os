@@ -1,0 +1,16 @@
+---
+description: Mandatory deep review + tests after any implementation work
+alwaysApply: true
+---
+
+# Deep Review Gate (after code changes)
+
+When a turn implements, fixes, or changes API/DB/UI behavior, do not end until this gate passes. Skip only for pure Q&A with no repo changes.
+
+1. **Gaps** — API → Redux → UI, i18n (EN+ES), swagger, DESIGN_SYSTEM, migrations + `schema.sql`
+2. **Issues** — auth, stock races, invoice sequence, role checks, mobile overflow
+3. **Breaking changes** — call them out
+4. **Tests** — run unit + integration, including edges
+5. **Missed** — do not reintroduce fixed issues
+
+Close gaps in the same turn when they are in scope. State anything blocked on a product decision or a missing credential.

@@ -1,0 +1,26 @@
+---
+description: Frontend styling, i18n, forms, and UI conventions
+globs: client/**/*.{ts,tsx,css}
+alwaysApply: false
+---
+
+# Frontend Conventions
+
+## Paths
+- `@/*` → `client/`, `@shared/*` → `shared/`
+
+## Styling
+- Tailwind tokens from `client/global.css` / `tailwind.config.ts`
+- Brand: `tea-*`, `jasmine`, `amber`, `ink`, plus semantic `primary`, `muted`, `destructive`, `card`, `border`
+- Do not invent a second palette for new screens
+- Mobile-responsive. Under 900px the shell drawer replaces the left rail
+- Prefer existing `client/components/ui/` and Lucide icons
+
+## i18n
+- New UI strings → EN + ES locale files + `t('key')`
+
+## Forms
+- Formik + Yup. Submit via Redux thunks
+
+## Logging
+- UI: `client/utils/logger.ts` only

@@ -1,0 +1,23 @@
+---
+description: Mandatory mobile responsiveness — no document horizontal scroll
+alwaysApply: true
+---
+
+# Mobile responsiveness (MANDATORY)
+
+Every public page, login, shop, and signed-in screen must work from ~320px to tablet width.
+
+## Non-negotiable
+
+1. **No document-level horizontal scrolling.** `html`, `body`, `#root`, and page shells stay within the viewport. Users scroll vertically.
+2. **Fit the screen.** Primary actions, labels, and inputs stay on screen at ~320px.
+3. **Shell under 900px** is a sticky top bar plus an off-canvas drawer. The desktop rail is `min-[900px]:flex`. Main content uses `min-w-0`.
+4. **Contain sideways scroll** (wide receipts) in a region with `overflow-x: auto`, `max-w-full`, and `min-w-0`.
+5. **Validate** at ~320px and ~375px after UI changes. Confirm `document.documentElement.scrollWidth <= clientWidth`.
+
+## Standards
+
+- Fluid widths, wrapping toolbars, full-width buttons under ~640px when a row would overflow
+- Do not use `100vw` for full-bleed layout
+- Do not hide overflow bugs with `overflow-x: hidden` on `body` alone
+- Login is two full-height columns from `lg` up, and a single scrolling column below that
